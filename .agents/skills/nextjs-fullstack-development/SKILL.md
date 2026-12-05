@@ -22,7 +22,7 @@ Use these project conventions for all Next.js App Router code in **AI Roast Batt
 
 ## Runtime & Route Handler Rules
 
-1. **Node.js Runtime for DB/AI/Media**: Set `export const runtime = 'nodejs'` (or keep default Node runtime) on any route using Mongoose, `mongodb`, OpenRouter, or Cloudinary. Never import Mongoose into Edge `src/proxy.ts` (Next.js 16 replacement for `middleware.ts`).
+1. **Node.js Runtime by Default**: Route Handlers execute on the Node.js runtime automatically; do **not** declare `export const runtime = 'nodejs'` when `cacheComponents: true` is enabled in `next.config.ts` (Next.js 16 rejects segment `runtime` exports under `cacheComponents`). Never import Mongoose into Edge `src/proxy.ts`.
 2. **Cache Components (`cacheComponents: true`)**: Next.js 16 enables `cacheComponents` and `partialPrefetching`. Any Server Component performing request-time dynamic reads (`auth()`, `cookies()`, uncached DB queries) MUST wrap the dynamic subtree in `<Suspense>` so prerendering succeeds.
 3. **Validate at the Boundary**: Parse request body, query params, and route params with Zod before invoking a service.
 4. **Consistent API Envelope**:

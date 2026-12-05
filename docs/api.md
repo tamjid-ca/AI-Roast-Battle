@@ -1,11 +1,11 @@
 # API Contracts — AI Roast Battle
 
-All API routes live under `src/app/api/**` on the Node.js runtime (`export const runtime = 'nodejs'`).
+All API routes live under `src/app/api/**` and execute on the default Node.js runtime.
 
 ## 1. Conventions
 
-- **Auth:** Session resolved via `auth()` from `src/lib/auth.ts`. Protected endpoints return `401 UNAUTHORIZED` if missing or `403 FORBIDDEN` if account is suspended.
-- **Validation:** Every `POST`/`PATCH`/`DELETE` body and query string is parsed via Zod (`src/validators/`). Invalid payloads return `400 VALIDATION_ERROR`.
+- **Auth:** Session resolved via `auth()` from `src/lib/auth.ts` and DB-checked via `requireActiveSession()` in `src/lib/auth-guards.ts`. Protected endpoints return `401 UNAUTHORIZED` if missing or `403 ACCOUNT_INACTIVE` if suspended/deleted.
+- **Validation:** Every `POST`/`PUT`/`PATCH`/`DELETE` body and query string is parsed via Zod (`src/validators/`). Invalid payloads return `400 VALIDATION_ERROR`.
 - **Standard Response Envelopes:**
   ```json
   // Success
@@ -24,8 +24,9 @@ All API routes live under `src/app/api/**` on the Node.js runtime (`export const
 | :--- | :---: | :--- |
 | `GET, POST /api/auth/[...nextauth]` | Public | Auth.js v5 route handler |
 | `POST /api/auth/register` | Public (rate-limited) | Email/password sign-up + initial `Profile` creation |
-| `GET /api/profiles/[username]` | Optional | Public profile (respects privacy & user blocks) |
-| `PATCH /api/profiles/me` | Required | Update displayName, bio, roastPreference, privacy, avatar |
+| `GET /api/profiles/[username]` | Optional | Public profile (enforces `followers_only` restriction) |
+| `GET, PATCH /api/profiles/me` | Required | Fetch or update displayName, bio, roastPreference, privacy |
+| `PUT, DELETE /api/profiles/me/avatar` | Required | Save owned Cloudinary avatar URL/publicId or delete avatar + destroy asset |
 | `POST /api/uploads/sign` | Required (rate-limited) | Server-enforced Cloudinary signed upload params (avatars / Phase 7 selfies) |
 
 ### Phase 3 — AI Roast Generator

@@ -1,18 +1,43 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
-import { User } from "lucide-react";
-import { PhaseShellView } from "@/components/layout/phase-placeholder";
+import { redirect } from "next/navigation";
+import { ProfileView } from "@/components/features/profile/profile-view";
+import { PageHeader } from "@/components/layout/page-header";
+import { Skeleton } from "@/components/ui/skeleton";
+import { getOptionalActiveSession } from "@/lib/auth-guards";
+import { getMyProfile } from "@/services/profile.service";
 
-export const metadata: Metadata = { title: "Profile" };
+export const metadata: Metadata = { title: "Your Profile" };
+
+async function MyProfileContent() {
+  const session = await getOptionalActiveSession();
+  if (!session) {
+    redirect("/sign-in?callbackUrl=/profile");
+  }
+
+  const profile = await getMyProfile(session.userId);
+  const { avatarPublicId: _hidden, ...safeProfile } = profile;
+  void _hidden;
+
+  return (
+    <ProfileView
+      profile={safeProfile}
+      isOwner
+      isRestricted={false}
+    />
+  );
+}
 
 export default function ProfilePage() {
   return (
-    <PhaseShellView
-      title="Roaster Profile"
-      description="View your username, avatar, roast preference, battle record, badges, and rank progression."
-      phaseLabel="Phase 2"
-      emptyTitle="User profiles activate in Phase 2"
-      emptyDescription="Account authentication, profile editing, bio limits, and Cloudinary avatar management arrive in Phase 2."
-      icon={User}
-    />
+    <div className="space-y-6">
+      <PageHeader
+        title="Roaster Profile"
+        description="Your public identity, rank ladder progress, earned badges, and battle record."
+      />
+      <Suspense fallback={<Skeleton className="h-72 w-full rounded-xl" />}>
+        <MyProfileContent />
+      </Suspense>
+    </div>
   );
 }

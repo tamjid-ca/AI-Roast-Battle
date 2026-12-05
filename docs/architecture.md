@@ -4,7 +4,7 @@
 
 1. **Strict Layer Separation:** UI components never access MongoDB, OpenRouter, or Cloudinary directly. Route Handlers and Server Actions validate input with Zod, resolve server session identity, enforce rate limits/authorization, and delegate to domain `services/`.
 2. **Dark Mode Only:** Permanent `.dark` class on `<html>` with obsidian/charcoal surfaces and flame-inspired ember accents. No light theme and no theme toggle.
-3. **Node.js Runtime for Persistence & Integrations:** Mongoose (`net`/TCP sockets), `@auth/mongodb-adapter`, OpenRouter SDK, and Cloudinary SDK execute exclusively on the Node.js runtime (`export const runtime = 'nodejs'`). Edge middleware/proxy remains lightweight and imports only Edge-safe `auth.config.ts`.
+3. **Node.js Runtime for Persistence & Integrations:** Mongoose (`net`/TCP sockets), `@auth/mongodb-adapter`, OpenRouter SDK, and Cloudinary SDK execute on the default Node.js runtime (`export const runtime = 'nodejs'` is omitted on Route Handlers when Next.js 16 `cacheComponents` is enabled). Edge `src/proxy.ts` remains lightweight and imports only Edge-safe `auth.config.ts`.
 4. **No Premature Infrastructure:** MVP runs cleanly on Next.js + MongoDB + OpenRouter + Cloudinary without Redis, WebSockets, or standalone job queues. Collections and service interfaces are designed cleanly so Phase 9 features (live updates, Roast Roulette, Group Roast) can plug in later without rewrites.
 
 ---

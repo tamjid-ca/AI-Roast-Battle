@@ -57,9 +57,65 @@ function NavLink({
   );
 }
 
-/** Shared responsive dark application shell for authenticated/interactive routes. */
-export function AppShell({ children }: { children: React.ReactNode }) {
+function ActiveNavLink({
+  item,
+  onSelect,
+}: {
+  item: NavItem;
+  onSelect?: () => void;
+}) {
   const pathname = usePathname();
+  return <NavLink item={item} active={pathname === item.href} onSelect={onSelect} />;
+}
+
+function SafeNavLink({
+  item,
+  onSelect,
+}: {
+  item: NavItem;
+  onSelect?: () => void;
+}) {
+  return (
+    <React.Suspense fallback={<NavLink item={item} active={false} onSelect={onSelect} />}>
+      <ActiveNavLink item={item} onSelect={onSelect} />
+    </React.Suspense>
+  );
+}
+
+function MobileTab({ item, active }: { item: NavItem; active: boolean }) {
+  const Icon = item.icon;
+  return (
+    <Link
+      href={item.href}
+      aria-current={active ? "page" : undefined}
+      className={cn(
+        "flex min-w-14 flex-col items-center justify-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium transition-colors",
+        active
+          ? "text-orange-400"
+          : "text-muted-foreground hover:text-foreground"
+      )}
+    >
+      <Icon className="size-4.5" aria-hidden="true" />
+      <span>{item.label}</span>
+    </Link>
+  );
+}
+
+function ActiveMobileTab({ item }: { item: NavItem }) {
+  const pathname = usePathname();
+  return <MobileTab item={item} active={pathname === item.href} />;
+}
+
+/** Shared responsive dark application shell for authenticated/interactive routes. */
+export function AppShell({
+  children,
+  sidebarAccountSlot,
+  headerAuthSlot,
+}: {
+  children: React.ReactNode;
+  sidebarAccountSlot?: React.ReactNode;
+  headerAuthSlot?: React.ReactNode;
+}) {
   const [menuOpen, setMenuOpen] = React.useState(false);
 
   const mobileTabs = ALL_APP_NAV_ITEMS.filter((item) => item.mobilePrimary);
@@ -78,11 +134,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               Battleground
             </p>
             {PRIMARY_NAV_ITEMS.map((item) => (
-              <NavLink
-                key={item.href}
-                item={item}
-                active={pathname === item.href}
-              />
+              <SafeNavLink key={item.href} item={item} />
             ))}
           </div>
 
@@ -91,32 +143,30 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               Account
             </p>
             {SECONDARY_NAV_ITEMS.map((item) => (
-              <NavLink
-                key={item.href}
-                item={item}
-                active={pathname === item.href}
-              />
+              <SafeNavLink key={item.href} item={item} />
             ))}
           </div>
         </nav>
 
         <div className="p-4">
-          <div className="space-y-3 rounded-xl border border-border bg-card p-3.5">
-            <div className="space-y-1">
-              <p className="font-heading text-sm font-semibold text-foreground">
-                Ready for smoke?
-              </p>
-              <p className="text-xs leading-relaxed text-muted-foreground">
-                Sign in to save roasts, vote in battles, and claim rank points.
-              </p>
+          {sidebarAccountSlot ?? (
+            <div className="space-y-3 rounded-xl border border-border bg-card p-3.5">
+              <div className="space-y-1">
+                <p className="font-heading text-sm font-semibold text-foreground">
+                  Ready for smoke?
+                </p>
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  Sign in to save roasts, vote in battles, and claim rank points.
+                </p>
+              </div>
+              <Button asChild variant="flame" size="sm" className="w-full">
+                <Link href="/sign-in">
+                  <LogIn className="size-3.5" aria-hidden="true" />
+                  Sign In
+                </Link>
+              </Button>
             </div>
-            <Button asChild variant="flame" size="sm" className="w-full">
-              <Link href="/sign-in">
-                <LogIn className="size-3.5" aria-hidden="true" />
-                Sign In
-              </Link>
-            </Button>
-          </div>
+          )}
         </div>
       </aside>
 
@@ -141,14 +191,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </Link>
             </Button>
 
-            <Button
-              asChild
-              variant="outline"
-              size="sm"
-              className="hidden sm:inline-flex"
-            >
-              <Link href="/sign-in">Sign In</Link>
-            </Button>
+            <div className="hidden sm:inline-flex">
+              {headerAuthSlot ?? (
+                <Button asChild variant="outline" size="sm">
+                  <Link href="/sign-in">Sign In</Link>
+                </Button>
+              )}
+            </div>
 
             {/* Mobile overflow navigation dialog */}
             <Dialog open={menuOpen} onOpenChange={setMenuOpen}>
@@ -174,10 +223,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   className="flex flex-col gap-1"
                 >
                   {ALL_APP_NAV_ITEMS.map((item) => (
-                    <NavLink
+                    <SafeNavLink
                       key={item.href}
                       item={item}
-                      active={pathname === item.href}
                       onSelect={() => setMenuOpen(false)}
                     />
                   ))}
@@ -209,26 +257,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         aria-label="Mobile quick tabs"
         className="fixed inset-x-0 bottom-0 z-30 flex h-16 items-center justify-around border-t border-border bg-background/95 px-2 backdrop-blur-md md:hidden"
       >
-        {mobileTabs.map((item) => {
-          const Icon = item.icon;
-          const active = pathname === item.href;
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              aria-current={active ? "page" : undefined}
-              className={cn(
-                "flex min-w-14 flex-col items-center justify-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium transition-colors",
-                active
-                  ? "text-orange-400"
-                  : "text-muted-foreground hover:text-foreground"
-              )}
-            >
-              <Icon className="size-4.5" aria-hidden="true" />
-              <span>{item.label}</span>
-            </Link>
-          );
-        })}
+        {mobileTabs.map((item) => (
+          <React.Suspense
+            key={item.href}
+            fallback={<MobileTab item={item} active={false} />}
+          >
+            <ActiveMobileTab item={item} />
+          </React.Suspense>
+        ))}
       </nav>
     </div>
   );
