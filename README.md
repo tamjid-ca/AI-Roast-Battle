@@ -52,4 +52,5 @@ A dark-mode-only social entertainment platform where users get roasted by AI, en
 ## Current Status
 
 - **Phase 0 (Repository Discovery & Project Planning):** Completed — architecture, MongoDB schema, OpenRouter strategy, security model, roadmap, project docs, and `.agents/skills/` created.
-- **Next Phase:** Phase 1 — Application Foundation and Dark Design System.
+- **Phase 1 (Application Foundation & Design System):** Completed — Next.js 16.5.0 App Router, strict TypeScript, Tailwind v4 dark-only Obsidian & Ember tokens, shadcn/ui primitives, responsive `AppShell`, landing page, and navigation shell routes verified (`typecheck`, `lint`, `build`).
+- **Next Phase:** Phase 2 — MongoDB, Authentication, and Profiles.
