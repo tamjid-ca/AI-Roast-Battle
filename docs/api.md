@@ -1,0 +1,85 @@
+# API Contracts — AI Roast Battle
+
+All API routes live under `src/app/api/**` on the Node.js runtime (`export const runtime = 'nodejs'`).
+
+## 1. Conventions
+
+- **Auth:** Session resolved via `auth()` from `src/lib/auth.ts`. Protected endpoints return `401 UNAUTHORIZED` if missing or `403 FORBIDDEN` if account is suspended.
+- **Validation:** Every `POST`/`PATCH`/`DELETE` body and query string is parsed via Zod (`src/validators/`). Invalid payloads return `400 VALIDATION_ERROR`.
+- **Standard Response Envelopes:**
+  ```json
+  // Success
+  { "data": {}, "meta": { "nextCursor": "...", "hasMore": true } }
+
+  // Error
+  { "error": { "code": "RATE_LIMITED", "message": "Too many requests", "details": {} } }
+  ```
+
+---
+
+## 2. Phase-by-Phase Endpoints
+
+### Phase 2 — Auth & Profiles
+| Method & Path | Auth | Purpose |
+| :--- | :---: | :--- |
+| `GET, POST /api/auth/[...nextauth]` | Public | Auth.js v5 route handler |
+| `POST /api/auth/register` | Public (rate-limited) | Email/password sign-up + initial `Profile` creation |
+| `GET /api/profiles/[username]` | Optional | Public profile (respects privacy & user blocks) |
+| `PATCH /api/profiles/me` | Required | Update displayName, bio, roastPreference, privacy, avatar |
+| `POST /api/uploads/sign` | Required (rate-limited) | Server-enforced Cloudinary signed upload params (avatars / Phase 7 selfies) |
+
+### Phase 3 — AI Roast Generator
+| Method & Path | Auth | Purpose |
+| :--- | :---: | :--- |
+| `POST /api/roasts/generate` | Required (rate-limited) | Generate 3–5 roasts via OpenRouter from bio/text, style & intensity |
+| `POST /api/roasts/regenerate` | Required (rate-limited) | Regenerate distinct roasts linked to `regeneratedFromId` |
+| `POST /api/roasts` | Required | Save/publish chosen candidate (or manual arena roast) |
+
+### Phase 4 — Public Arena & Roasts
+| Method & Path | Auth | Purpose |
+| :--- | :---: | :--- |
+| `GET /api/arena/feed` | Optional | Cursor-paginated feed (`sort=recent|top`, filters out blocked users) |
+| `POST /api/arena/requests` | Required | Submit self to Public Roast Arena hot seat |
+| `GET /api/roasts/[id]` | Optional | Roast details (owner-only if `visibility === 'private'`) |
+| `DELETE /api/roasts/[id]` | Required (Owner/Mod) | Soft-delete roast + destroy associated Cloudinary media |
+| `GET, POST /api/roasts/[id]/comments` | Optional / Required | Cursor-paginated comments + add comment |
+| `POST /api/reports` | Required (rate-limited) | Report roast, comment, battle, or user |
+
+### Phase 5 — Voting & Leaderboards
+| Method & Path | Auth | Purpose |
+| :--- | :---: | :--- |
+| `POST /api/votes` | Required (rate-limited) | Cast `fire` / `mid` / `trash` vote on a roast or battle side |
+| `GET /api/leaderboard` | Public | All-time or active/past seasonal leaderboard (`scope=all_time|season`) |
+
+### Phase 6 — One-versus-One Battles
+| Method & Path | Auth | Purpose |
+| :--- | :---: | :--- |
+| `GET /api/battles` | Optional | Discover active/voting/completed battles |
+| `POST /api/battles` | Required (rate-limited) | Create 1v1 friend challenge or random matchmaking request |
+| `POST /api/battles/[id]/respond` | Required (Opponent) | Accept or decline battle invitation |
+| `POST /api/battles/[id]/submit` | Required (Participant) | Submit bio/profile consent -> triggers AI battle roast pair when both ready |
+| `GET /api/battles/[id]` | Optional | Battle detail + lazy finalization if `votingEndsAt` elapsed |
+| `POST /api/battles/[id]/finalize` | Internal/Authenticated | Trigger deterministic atomic finalization once deadline passes |
+
+### Phase 7 — Image Uploads & Vision Roasting
+| Method & Path | Auth | Purpose |
+| :--- | :---: | :--- |
+| `POST /api/roasts/generate-vision` | Required (rate-limited) | Generate 3–5 roasts from consented Cloudinary selfie URL via `OPENROUTER_VISION_MODEL` |
+| `DELETE /api/uploads/[publicId]` | Required (Owner) | Delete user-owned Cloudinary image |
+
+### Phase 8 — Social Features
+| Method & Path | Auth | Purpose |
+| :--- | :---: | :--- |
+| `POST, DELETE /api/users/[id]/follow` | Required | Follow or unfollow a user |
+| `GET /api/users/[id]/followers` / `following` | Optional | Paginated follower/following lists |
+| `POST, DELETE /api/roasts/[id]/save` | Required | Bookmark or unbookmark a roast |
+| `POST /api/arena/requests/[id]/revenge` | Required (OP) | Accept loss or publish Revenge Roast |
+| `GET, PATCH /api/notifications` | Required | Cursor-paginated notifications + mark read |
+| `GET /api/arena/roast-of-the-day` | Public | Current Daily Roast of the Day |
+| `POST, DELETE /api/users/[id]/block` | Required | Block or unblock another user |
+
+### Phase 4+ / 10 — Admin Moderation
+| Method & Path | Auth | Purpose |
+| :--- | :---: | :--- |
+| `GET /api/admin/reports` | Moderator/Admin | Paginated report queue |
+| `PATCH /api/admin/reports/[id]` | Moderator/Admin | Resolve report (`hide_content`, `remove_content`, `suspend_user`, `dismiss`) |
