@@ -54,7 +54,7 @@
 
 ### 3.3 `roast_generations` (AI Generation Telemetry & Candidate Batches)
 - **Purpose:** Stores every OpenRouter generation batch (3–5 candidate roasts), user selection, regeneration lineage, and token usage.
-- **Key Fields:** `userId`, `targetType` (`'self_bio' | 'arena_target' | 'battle' | 'selfie' | 'roulette' | 'group'`), `targetUserId?`, `inputSummary` (sanitized max 400 chars), `intensity` (`'mild' | 'medium' | 'savage' | 'nuclear'`), `style` (`'savage' | 'mild' | 'wholesome' | 'dark'`), `modelUsed`, `candidates: [{ candidateId, content, angle, selected }]`, `selectedCandidateId?`, `regeneratedFromId?`, `regenerationCount`, `tokenUsage: { promptTokens, completionTokens, totalTokens }`, `latencyMs`, `status` (`'completed' | 'failed' | 'moderated'`), `createdAt`.
+- **Key Fields:** `userId`, `targetType` (`'self_bio' | 'arena_target' | 'battle' | 'selfie' | 'roulette' | 'group'`), `targetUserId?`, `inputSummary` (sanitized max 400 chars), `mediaAsset?`: `{ publicId, secureUrl, consentConfirmed, retentionExpiresAt? }`, `intensity` (`'mild' | 'medium' | 'savage' | 'nuclear'`), `style` (`'savage' | 'mild' | 'wholesome' | 'dark'`), `modelUsed`, `candidates: [{ candidateId, content, angle, selected }]`, `selectedCandidateId?`, `regeneratedFromId?`, `regenerationCount`, `tokenUsage: { promptTokens, completionTokens, totalTokens }`, `latencyMs`, `status` (`'completed' | 'failed' | 'moderated'`), `createdAt`.
 - **Indexes:** `{ userId: 1, createdAt: -1 }`, `{ status: 1, createdAt: -1 }`.
 
 ### 3.4 `roast_requests` (Public Roast Arena Prompts)

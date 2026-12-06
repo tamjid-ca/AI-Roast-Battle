@@ -38,7 +38,26 @@ export const aiRoastBatchSchema = z.object({
   roasts: z.array(aiRoastCandidateSchema).min(3).max(5),
 });
 
+export const generateVisionRoastSchema = z.object({
+  publicId: z.string().trim().min(1, "Uploaded selfie publicId is required").max(220),
+  secureUrl: z.string().url("Valid Cloudinary selfie URL is required").max(600),
+  captionOrContext: z
+    .string()
+    .trim()
+    .max(220, "Optional context must be 220 characters or fewer")
+    .default(""),
+  style: z.enum(ROAST_STYLES),
+  intensity: z.enum(ROAST_INTENSITIES),
+  count: z.number().int().min(3).max(5).default(4),
+  consentConfirmed: z.literal(true, {
+    error: "Explicit photo consent is required before vision roasting",
+  }),
+  retainImage: z.boolean().default(true),
+  retentionDays: z.number().int().min(1).max(30).default(30),
+});
+
 export type GenerateRoastInput = z.infer<typeof generateRoastSchema>;
+export type GenerateVisionRoastInput = z.infer<typeof generateVisionRoastSchema>;
 export type RegenerateRoastInput = z.infer<typeof regenerateRoastSchema>;
 export type SaveRoastInput = z.infer<typeof saveRoastSchema>;
 export type UpdateRoastVisibilityInput = z.infer<

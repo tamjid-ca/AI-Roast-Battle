@@ -1,10 +1,12 @@
 "use client";
 
 import * as React from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Bookmark,
+  Camera,
   Check,
   Copy,
   Flame,
@@ -13,8 +15,10 @@ import {
   Lock,
   LogIn,
   RefreshCw,
+  ShieldCheck,
   Sparkles,
   Trash2,
+  Upload,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -31,10 +35,17 @@ import {
   RoastCardSkeleton,
   StatusBanner,
 } from "@/components/ui/feedback";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { FadeIn } from "@/components/ui/motion";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/components/ui/toast";
+import {
+  deleteOwnedCloudinaryUpload,
+  uploadSignedCloudinaryImage,
+  type UploadedCloudinaryImage,
+} from "@/lib/cloudinary-client";
 import {
   ROAST_INTENSITIES,
   ROAST_STYLES,
@@ -59,8 +70,9 @@ const INTENSITY_LABELS: Record<RoastIntensity, string> = {
 };
 
 const COUNT_OPTIONS = [3, 4, 5] as const;
+const MAX_SELFIE_BYTES = 5 * 1024 * 1024;
 
-/** Interactive AI Roast Generator studio for creating, regenerating, and saving roasts. */
+/** Interactive AI Roast Generator studio for creating, regenerating, and saving text or selfie vision roasts. */
 export function RoastGeneratorStudio({
   isAuthenticated,
   defaultStyle,
@@ -70,10 +82,20 @@ export function RoastGeneratorStudio({
   const router = useRouter();
   const { toast } = useToast();
 
+  const [studioMode, setStudioMode] = React.useState<"text" | "vision">("text");
   const [bioOrPrompt, setBioOrPrompt] = React.useState("");
   const [style, setStyle] = React.useState<RoastStyle>(defaultStyle);
   const [intensity, setIntensity] = React.useState<RoastIntensity>("savage");
   const [count, setCount] = React.useState<(typeof COUNT_OPTIONS)[number]>(4);
+
+  // Selfie vision upload state
+  const [selfieAsset, setSelfieAsset] =
+    React.useState<UploadedCloudinaryImage | null>(null);
+  const [selfieCaption, setSelfieCaption] = React.useState("");
+  const [consentConfirmed, setConsentConfirmed] = React.useState(false);
+  const [retainImage, setRetainImage] = React.useState(true);
+  const [uploadingSelfie, setUploadingSelfie] = React.useState(false);
+  const [deletingSelfie, setDeletingSelfie] = React.useState(false);
 
   const [generation, setGeneration] =
     React.useState<RoastGenerationDTO | null>(null);
@@ -109,22 +131,98 @@ export function RoastGeneratorStudio({
     }
   };
 
+  const handleSelfieSelected = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+
+    setErrorMessage(null);
+    setUploadingSelfie(true);
+
+    try {
+      const previousPublicId = selfieAsset?.publicId;
+      const uploaded = await uploadSignedCloudinaryImage({
+        file,
+        purpose: "selfie",
+        maxBytes: MAX_SELFIE_BYTES,
+      });
+
+      if (previousPublicId) {
+        await deleteOwnedCloudinaryUpload(previousPublicId).catch(() => {});
+      }
+
+      setSelfieAsset(uploaded);
+      toast({
+        title: "Selfie uploaded",
+        description: "Confirm consent and hit Generate to roast the vibe.",
+        variant: "success",
+      });
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error ? error.message : "Failed to upload selfie."
+      );
+    } finally {
+      setUploadingSelfie(false);
+    }
+  };
+
+  const handleRemoveSelfie = async () => {
+    if (!selfieAsset || deletingSelfie) return;
+    const publicId = selfieAsset.publicId;
+    setDeletingSelfie(true);
+    setErrorMessage(null);
+
+    try {
+      await deleteOwnedCloudinaryUpload(publicId);
+      setSelfieAsset(null);
+      toast({
+        title: "Selfie deleted",
+        description: "Removed image from Cloudinary storage.",
+        variant: "success",
+      });
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error ? error.message : "Failed to delete selfie."
+      );
+    } finally {
+      setDeletingSelfie(false);
+    }
+  };
+
   const runGeneration = async (mode: "generate" | "regenerate") => {
     setErrorMessage(null);
     setLoadingMode(mode === "generate" ? "generating" : "regenerating");
 
     try {
       const endpoint =
-        mode === "generate" ? "/api/roasts/generate" : "/api/roasts/regenerate";
+        mode === "regenerate"
+          ? "/api/roasts/regenerate"
+          : studioMode === "vision"
+            ? "/api/roasts/generate-vision"
+            : "/api/roasts/generate";
+
       const bodyPayload =
-        mode === "generate"
-          ? { bioOrPrompt, style, intensity, count }
-          : {
+        mode === "regenerate"
+          ? {
               generationId: generation?.id,
               style,
               intensity,
               count,
-            };
+            }
+          : studioMode === "vision"
+            ? {
+                publicId: selfieAsset?.publicId,
+                secureUrl: selfieAsset?.secureUrl,
+                captionOrContext: selfieCaption,
+                style,
+                intensity,
+                count,
+                consentConfirmed,
+                retainImage,
+              }
+            : { bioOrPrompt, style, intensity, count };
 
       const res = await fetch(endpoint, {
         method: "POST",
@@ -142,6 +240,10 @@ export function RoastGeneratorStudio({
           json.error?.message || "Could not generate roasts. Please retry."
         );
         return;
+      }
+
+      if (mode === "generate" && studioMode === "vision" && !retainImage) {
+        setSelfieAsset(null);
       }
 
       setGeneration(json.data);
@@ -271,7 +373,10 @@ export function RoastGeneratorStudio({
           variant="error"
           title={errorMessage}
           onRetry={
-            isAuthenticated && bioOrPrompt.trim().length >= 10
+            isAuthenticated &&
+            (studioMode === "text"
+              ? bioOrPrompt.trim().length >= 10
+              : Boolean(selfieAsset && consentConfirmed))
               ? () =>
                   void runGeneration(generation ? "regenerate" : "generate")
               : undefined
@@ -283,50 +388,203 @@ export function RoastGeneratorStudio({
       <div className="grid gap-6 lg:grid-cols-12">
         {/* Prompt configuration panel */}
         <Card className="border-border bg-card lg:col-span-5">
-          <CardHeader>
+          <CardHeader className="space-y-3">
             <CardTitle className="flex items-center gap-2">
               <Sparkles className="size-4 text-orange-400" aria-hidden="true" />
               Roast Setup
             </CardTitle>
             <CardDescription>
-              Drop a bio, hot take, or habit. We&apos;ll craft 3–5 distinct
-              angles.
+              Pick Text Bio or Selfie Vision mode, tune your heat, and craft 3–5
+              distinct comedic angles.
             </CardDescription>
+
+            <Tabs
+              value={studioMode}
+              onValueChange={(value) => {
+                setStudioMode(value as "text" | "vision");
+                setErrorMessage(null);
+              }}
+            >
+              <TabsList className="grid w-full grid-cols-2 border border-white/10 bg-zinc-950">
+                <TabsTrigger value="text" className="gap-1.5">
+                  <Sparkles className="size-3.5" aria-hidden="true" />
+                  Text / Bio
+                </TabsTrigger>
+                <TabsTrigger value="vision" className="gap-1.5">
+                  <Camera className="size-3.5" aria-hidden="true" />
+                  Selfie Vision
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
           </CardHeader>
 
           <CardContent>
             <form onSubmit={handleSubmit} className="space-y-5">
-              <div className="space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <Label htmlFor="roast-bio-input">Bio or Prompt</Label>
-                  <div className="flex items-center gap-2">
-                    {profileBio && (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="xs"
-                        onClick={() => setBioOrPrompt(profileBio)}
+              {studioMode === "text" ? (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <Label htmlFor="roast-bio-input">Bio or Prompt</Label>
+                    <div className="flex items-center gap-2">
+                      {profileBio && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="xs"
+                          onClick={() => setBioOrPrompt(profileBio)}
+                        >
+                          Use My Bio
+                        </Button>
+                      )}
+                      <span className="font-mono text-xs text-muted-foreground">
+                        {bioOrPrompt.length}/400
+                      </span>
+                    </div>
+                  </div>
+                  <Textarea
+                    id="roast-bio-input"
+                    required
+                    minLength={10}
+                    maxLength={400}
+                    rows={4}
+                    disabled={!isAuthenticated || isGenerating}
+                    value={bioOrPrompt}
+                    onChange={(e) => setBioOrPrompt(e.target.value)}
+                    placeholder="e.g. Product designer who drinks oat-milk espresso at 9 PM, owns 12 unread productivity books, and swears my side project launches next Monday."
+                  />
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="selfie-upload-input">
+                      Upload Selfie / Vibe Photo (JPG, PNG, WebP · max 5 MB)
+                    </Label>
+
+                    {selfieAsset ? (
+                      <div className="space-y-2 rounded-xl border border-orange-500/35 bg-zinc-950 p-3">
+                        <div className="relative aspect-square max-h-60 w-full overflow-hidden rounded-lg border border-white/10 bg-zinc-900">
+                          <Image
+                            src={selfieAsset.secureUrl}
+                            alt="Uploaded selfie ready for AI roast"
+                            fill
+                            sizes="(max-width: 768px) 100vw, 400px"
+                            className="object-cover"
+                          />
+                        </div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1.5 text-xs text-emerald-300">
+                            <ShieldCheck className="size-3.5" aria-hidden="true" />
+                            Signed Cloudinary upload verified
+                          </span>
+                          <Button
+                            type="button"
+                            variant="destructive"
+                            size="xs"
+                            disabled={deletingSelfie || isGenerating}
+                            onClick={() => void handleRemoveSelfie()}
+                          >
+                            {deletingSelfie ? (
+                              <Loader2
+                                className="size-3 animate-spin"
+                                aria-hidden="true"
+                              />
+                            ) : (
+                              <Trash2 className="size-3" aria-hidden="true" />
+                            )}
+                            Delete Photo
+                          </Button>
+                        </div>
+                      </div>
+                    ) : (
+                      <label
+                        htmlFor="selfie-upload-input"
+                        className={`flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-white/15 bg-zinc-950/70 px-4 py-6 text-center transition hover:border-orange-500/45 ${
+                          !isAuthenticated || uploadingSelfie
+                            ? "pointer-events-none opacity-60"
+                            : ""
+                        }`}
                       >
-                        Use My Bio
-                      </Button>
+                        {uploadingSelfie ? (
+                          <Loader2
+                            className="size-6 animate-spin text-orange-400"
+                            aria-hidden="true"
+                          />
+                        ) : (
+                          <Upload
+                            className="size-6 text-orange-400"
+                            aria-hidden="true"
+                          />
+                        )}
+                        <span className="text-sm font-medium text-zinc-200">
+                          {uploadingSelfie
+                            ? "Uploading to Cloudinary..."
+                            : "Choose a selfie or setup pic"}
+                        </span>
+                        <span className="text-xs text-zinc-400">
+                          AI roasts lighting, outfit, background clutter &amp; pose
+                          only.
+                        </span>
+                      </label>
                     )}
-                    <span className="font-mono text-xs text-muted-foreground">
-                      {bioOrPrompt.length}/400
-                    </span>
+
+                    <Input
+                      id="selfie-upload-input"
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      disabled={!isAuthenticated || uploadingSelfie || isGenerating}
+                      onChange={handleSelfieSelected}
+                      className="sr-only"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label htmlFor="selfie-caption">
+                      Optional Context / Caption ({selfieCaption.length}/220)
+                    </Label>
+                    <Input
+                      id="selfie-caption"
+                      maxLength={220}
+                      disabled={!isAuthenticated || isGenerating}
+                      value={selfieCaption}
+                      onChange={(e) => setSelfieCaption(e.target.value)}
+                      placeholder="e.g. Tried taking a LinkedIn headshot in my kitchen"
+                    />
+                  </div>
+
+                  <div className="space-y-2.5 rounded-lg border border-white/10 bg-zinc-950/70 p-3 text-xs text-zinc-300">
+                    <label className="flex cursor-pointer items-start gap-2.5">
+                      <input
+                        type="checkbox"
+                        checked={consentConfirmed}
+                        disabled={!isAuthenticated || isGenerating}
+                        onChange={(e) => setConsentConfirmed(e.target.checked)}
+                        className="mt-0.5 size-4 rounded border-white/20 bg-zinc-900 accent-orange-500"
+                      />
+                      <span>
+                        <strong className="text-zinc-100">
+                          Required Consent:
+                        </strong>{" "}
+                        I confirm this is my own photo (or I have permission to
+                        roast it) and consent to OpenRouter vision processing.
+                      </span>
+                    </label>
+
+                    <label className="flex cursor-pointer items-start gap-2.5 text-zinc-400">
+                      <input
+                        type="checkbox"
+                        checked={retainImage}
+                        disabled={!isAuthenticated || isGenerating}
+                        onChange={(e) => setRetainImage(e.target.checked)}
+                        className="mt-0.5 size-4 rounded border-white/20 bg-zinc-900 accent-orange-500"
+                      />
+                      <span>
+                        Keep uploaded selfie attached for saved roasts (30-day
+                        retention; uncheck to auto-delete photo immediately after
+                        roast generation).
+                      </span>
+                    </label>
                   </div>
                 </div>
-                <Textarea
-                  id="roast-bio-input"
-                  required
-                  minLength={10}
-                  maxLength={400}
-                  rows={4}
-                  disabled={!isAuthenticated || isGenerating}
-                  value={bioOrPrompt}
-                  onChange={(e) => setBioOrPrompt(e.target.value)}
-                  placeholder="e.g. Product designer who drinks oat-milk espresso at 9 PM, owns 12 unread productivity books, and swears my side project launches next Monday."
-                />
-              </div>
+              )}
 
               <div className="space-y-2">
                 <Label>Roast Style</Label>
@@ -407,19 +665,29 @@ export function RoastGeneratorStudio({
                   type="submit"
                   variant="flame"
                   className="w-full"
-                  disabled={isGenerating || bioOrPrompt.trim().length < 10}
+                  disabled={
+                    isGenerating ||
+                    uploadingSelfie ||
+                    (studioMode === "text"
+                      ? bioOrPrompt.trim().length < 10
+                      : !selfieAsset || !consentConfirmed)
+                  }
                 >
                   {isGenerating ? (
                     <Loader2
                       className="size-4 animate-spin"
                       aria-hidden="true"
                     />
+                  ) : studioMode === "vision" ? (
+                    <Camera className="size-4" aria-hidden="true" />
                   ) : (
                     <Flame className="size-4" aria-hidden="true" />
                   )}
                   {loadingMode === "generating"
                     ? "Cooking Roasts..."
-                    : "Generate Roasts"}
+                    : studioMode === "vision"
+                      ? "Roast This Selfie"
+                      : "Generate Roasts"}
                 </Button>
               ) : (
                 <Button asChild variant="flame" className="w-full">
@@ -639,7 +907,18 @@ export function RoastGeneratorStudio({
                       </Badge>
                     </div>
                   </CardHeader>
-                  <CardContent>
+                  <CardContent className="space-y-3">
+                    {roast.mediaAsset?.secureUrl && (
+                      <div className="relative h-40 w-full overflow-hidden rounded-lg border border-white/10 bg-zinc-900">
+                        <Image
+                          src={roast.mediaAsset.secureUrl}
+                          alt="Saved selfie roast"
+                          fill
+                          sizes="(max-width: 768px) 100vw, 400px"
+                          className="object-cover"
+                        />
+                      </div>
+                    )}
                     <p className="text-sm leading-relaxed text-foreground">
                       &ldquo;{roast.content}&rdquo;
                     </p>

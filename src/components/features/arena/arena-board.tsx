@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Image from "next/image";
 import Link from "next/link";
 import {
   Clock,
@@ -454,7 +455,21 @@ export function ArenaBoard({
                           </div>
                         </CardHeader>
 
-                        <CardContent className="py-2">
+                        <CardContent className="space-y-3 py-2">
+                          {roast.mediaAsset?.secureUrl && (
+                            <Link
+                              href={`/roasts/${roast.id}`}
+                              className="relative block h-44 w-full overflow-hidden rounded-lg border border-white/10 bg-zinc-900"
+                            >
+                              <Image
+                                src={roast.mediaAsset.secureUrl}
+                                alt="Selfie roast image"
+                                fill
+                                sizes="(max-width: 768px) 100vw, 50vw"
+                                className="object-cover transition-transform duration-300 hover:scale-[1.02]"
+                              />
+                            </Link>
+                          )}
                           <Link
                             href={`/roasts/${roast.id}`}
                             className="block text-sm leading-relaxed text-zinc-100 hover:text-orange-200"

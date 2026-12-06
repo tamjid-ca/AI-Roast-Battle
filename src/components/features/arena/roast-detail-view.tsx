@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -213,7 +214,18 @@ export function RoastDetailView({
           </div>
         </CardHeader>
 
-        <CardContent className="py-6">
+        <CardContent className="space-y-4 py-6">
+          {roast.mediaAsset?.secureUrl && (
+            <div className="relative aspect-square max-w-sm overflow-hidden rounded-xl border border-white/10 bg-zinc-900">
+              <Image
+                src={roast.mediaAsset.secureUrl}
+                alt="Roast subject uploaded image"
+                fill
+                sizes="(max-width: 640px) 100vw, 384px"
+                className="object-cover"
+              />
+            </div>
+          )}
           <p className="font-heading text-xl leading-relaxed font-medium text-foreground">
             &ldquo;{roast.content}&rdquo;
           </p>

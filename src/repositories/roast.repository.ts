@@ -14,6 +14,7 @@ import {
   type RoastVisibility,
 } from "@/models/roast.model";
 import type { VoteReaction } from "@/models/vote.model";
+import type { MediaAssetDTO } from "@/repositories/roast-generation.repository";
 
 export interface RoastDTO {
   id: string;
@@ -30,6 +31,7 @@ export interface RoastDTO {
   isAiGenerated: boolean;
   visibility: RoastVisibility;
   moderationStatus: ModerationStatus;
+  mediaAsset: MediaAssetDTO | null;
   voteCounts: {
     fire: number;
     mid: number;
@@ -58,6 +60,16 @@ function toRoastDTO(doc: RoastDocument & { createdAt?: Date }): RoastDTO {
     isAiGenerated: doc.isAiGenerated,
     visibility: doc.visibility,
     moderationStatus: doc.moderationStatus,
+    mediaAsset: doc.mediaAsset
+      ? {
+          publicId: doc.mediaAsset.publicId,
+          secureUrl: doc.mediaAsset.secureUrl,
+          consentConfirmed: doc.mediaAsset.consentConfirmed,
+          retentionExpiresAt: doc.mediaAsset.retentionExpiresAt
+            ? doc.mediaAsset.retentionExpiresAt.toISOString()
+            : null,
+        }
+      : null,
     voteCounts: {
       fire: doc.voteCounts?.fire ?? 0,
       mid: doc.voteCounts?.mid ?? 0,
@@ -74,6 +86,7 @@ function toRoastDTO(doc: RoastDocument & { createdAt?: Date }): RoastDTO {
 export class RoastRepository {
   async createFromGeneration(input: {
     authorId: string;
+    roastType?: "ai_solo" | "selfie_roast";
     generationId: string;
     candidateId: string;
     content: string;
@@ -81,12 +94,13 @@ export class RoastRepository {
     style: RoastStyle;
     intensity: RoastIntensity;
     visibility: "public" | "private";
+    mediaAsset?: MediaAssetDTO | null;
   }): Promise<RoastDTO> {
     await connectMongoose();
     const created = await RoastModel.create({
       authorId: new mongoose.Types.ObjectId(input.authorId),
       subjectUserId: new mongoose.Types.ObjectId(input.authorId),
-      roastType: "ai_solo",
+      roastType: input.roastType ?? "ai_solo",
       generationId: new mongoose.Types.ObjectId(input.generationId),
       candidateId: input.candidateId,
       content: input.content,
@@ -96,6 +110,16 @@ export class RoastRepository {
       isAiGenerated: true,
       visibility: input.visibility,
       moderationStatus: "active",
+      mediaAsset: input.mediaAsset
+        ? {
+            publicId: input.mediaAsset.publicId,
+            secureUrl: input.mediaAsset.secureUrl,
+            consentConfirmed: input.mediaAsset.consentConfirmed,
+            retentionExpiresAt: input.mediaAsset.retentionExpiresAt
+              ? new Date(input.mediaAsset.retentionExpiresAt)
+              : null,
+          }
+        : null,
     });
 
     return toRoastDTO(created.toObject() as RoastDocument & { createdAt?: Date });
@@ -198,6 +222,21 @@ export class RoastRepository {
       deleted: true,
       mediaPublicId: doc.mediaAsset?.publicId ?? null,
     };
+  }
+
+  async clearMediaAssetByPublicId(
+    authorId: string,
+    publicId: string
+  ): Promise<void> {
+    if (!mongoose.isValidObjectId(authorId)) return;
+    await connectMongoose();
+    await RoastModel.updateMany(
+      {
+        authorId: new mongoose.Types.ObjectId(authorId),
+        "mediaAsset.publicId": publicId,
+      },
+      { $set: { mediaAsset: null } }
+    );
   }
 
   async createArenaRoast(input: {

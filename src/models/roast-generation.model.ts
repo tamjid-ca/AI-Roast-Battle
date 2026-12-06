@@ -16,6 +16,16 @@ export const ROAST_GENERATION_STATUSES = [
   "moderated",
 ] as const;
 
+const generationMediaAssetSchema = new Schema(
+  {
+    publicId: { type: String, required: true },
+    secureUrl: { type: String, required: true },
+    consentConfirmed: { type: Boolean, required: true },
+    retentionExpiresAt: { type: Date, default: null },
+  },
+  { _id: false }
+);
+
 const candidateSchema = new Schema(
   {
     candidateId: { type: String, required: true },
@@ -48,6 +58,10 @@ const roastGenerationSchema = new Schema(
       type: String,
       required: true,
       maxlength: 400,
+    },
+    mediaAsset: {
+      type: generationMediaAssetSchema,
+      default: null,
     },
     intensity: {
       type: String,

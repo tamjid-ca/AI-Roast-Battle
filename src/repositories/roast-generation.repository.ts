@@ -15,10 +15,19 @@ export interface RoastCandidateDTO {
   selected: boolean;
 }
 
+export interface MediaAssetDTO {
+  publicId: string;
+  secureUrl: string;
+  consentConfirmed: boolean;
+  retentionExpiresAt: string | null;
+}
+
 export interface RoastGenerationDTO {
   id: string;
   userId: string;
+  targetType: "self_bio" | "selfie" | string;
   inputSummary: string;
+  mediaAsset: MediaAssetDTO | null;
   style: RoastStyle;
   intensity: RoastIntensity;
   modelUsed: string;
@@ -41,7 +50,18 @@ function toGenerationDTO(
   return {
     id: doc._id.toString(),
     userId: doc.userId.toString(),
+    targetType: doc.targetType ?? "self_bio",
     inputSummary: doc.inputSummary,
+    mediaAsset: doc.mediaAsset
+      ? {
+          publicId: doc.mediaAsset.publicId,
+          secureUrl: doc.mediaAsset.secureUrl,
+          consentConfirmed: doc.mediaAsset.consentConfirmed,
+          retentionExpiresAt: doc.mediaAsset.retentionExpiresAt
+            ? doc.mediaAsset.retentionExpiresAt.toISOString()
+            : null,
+        }
+      : null,
     style: doc.style,
     intensity: doc.intensity,
     modelUsed: doc.modelUsed,
@@ -69,7 +89,9 @@ function toGenerationDTO(
 export class RoastGenerationRepository {
   async createGeneration(input: {
     userId: string;
+    targetType?: "self_bio" | "selfie";
     inputSummary: string;
+    mediaAsset?: MediaAssetDTO | null;
     style: RoastStyle;
     intensity: RoastIntensity;
     modelUsed: string;
@@ -87,8 +109,18 @@ export class RoastGenerationRepository {
 
     const created = await RoastGenerationModel.create({
       userId: new mongoose.Types.ObjectId(input.userId),
-      targetType: "self_bio",
+      targetType: input.targetType ?? "self_bio",
       inputSummary: input.inputSummary,
+      mediaAsset: input.mediaAsset
+        ? {
+            publicId: input.mediaAsset.publicId,
+            secureUrl: input.mediaAsset.secureUrl,
+            consentConfirmed: input.mediaAsset.consentConfirmed,
+            retentionExpiresAt: input.mediaAsset.retentionExpiresAt
+              ? new Date(input.mediaAsset.retentionExpiresAt)
+              : null,
+          }
+        : null,
       style: input.style,
       intensity: input.intensity,
       modelUsed: input.modelUsed,
@@ -156,6 +188,21 @@ export class RoastGenerationRepository {
           "candidates.$.selected": true,
         },
       }
+    );
+  }
+
+  async clearMediaAssetByPublicId(
+    userId: string,
+    publicId: string
+  ): Promise<void> {
+    if (!mongoose.isValidObjectId(userId)) return;
+    await connectMongoose();
+    await RoastGenerationModel.updateMany(
+      {
+        userId: new mongoose.Types.ObjectId(userId),
+        "mediaAsset.publicId": publicId,
+      },
+      { $set: { mediaAsset: null } }
     );
   }
 }

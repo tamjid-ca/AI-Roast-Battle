@@ -17,15 +17,11 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/components/ui/toast";
 import { UserAvatar } from "@/components/features/profile/user-avatar";
+import { uploadSignedCloudinaryImage } from "@/lib/cloudinary-client";
 import { ROAST_STYLES, type RoastStyle } from "@/lib/scoring";
 import type { ProfileDTO } from "@/repositories/profile.repository";
 
 const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
-const ALLOWED_AVATAR_TYPES = new Set([
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-]);
 
 interface ProfileEditorProps {
   initialProfile: ProfileDTO;
@@ -116,87 +112,21 @@ export function ProfileEditor({ initialProfile }: ProfileEditorProps) {
     if (!file) return;
 
     setStatusError(null);
-
-    if (!ALLOWED_AVATAR_TYPES.has(file.type)) {
-      setStatusError("Avatar must be a JPG, PNG, or WebP image.");
-      return;
-    }
-    if (file.size > MAX_AVATAR_BYTES) {
-      setStatusError("Avatar file must be 2 MB or smaller.");
-      return;
-    }
-
     setUploadingAvatar(true);
+
     try {
-      const signRes = await fetch("/api/uploads/sign", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          purpose: "avatar",
-          mimeType: file.type,
-          fileSizeBytes: file.size,
-        }),
+      const uploaded = await uploadSignedCloudinaryImage({
+        file,
+        purpose: "avatar",
+        maxBytes: MAX_AVATAR_BYTES,
       });
-
-      const signJson = (await signRes.json()) as {
-        data?: {
-          cloudName: string;
-          apiKey: string;
-          timestamp: number;
-          signature: string;
-          folder: string;
-          publicId: string;
-          allowedFormats: string;
-          transformation: string;
-        };
-        error?: { message?: string };
-      };
-
-      if (!signRes.ok || !signJson.data) {
-        setStatusError(
-          signJson.error?.message || "Failed to authorize avatar upload."
-        );
-        return;
-      }
-
-      const params = signJson.data;
-      const formData = new FormData();
-      formData.append("file", file);
-      formData.append("api_key", params.apiKey);
-      formData.append("timestamp", String(params.timestamp));
-      formData.append("signature", params.signature);
-      formData.append("folder", params.folder);
-      formData.append("public_id", params.publicId);
-      formData.append("allowed_formats", params.allowedFormats);
-      formData.append("transformation", params.transformation);
-
-      const uploadRes = await fetch(
-        `https://api.cloudinary.com/v1_1/${params.cloudName}/image/upload`,
-        {
-          method: "POST",
-          body: formData,
-        }
-      );
-
-      const uploadData = (await uploadRes.json()) as {
-        secure_url?: string;
-        public_id?: string;
-        error?: { message?: string };
-      };
-
-      if (!uploadRes.ok || !uploadData.secure_url || !uploadData.public_id) {
-        setStatusError(
-          uploadData.error?.message || "Cloudinary upload failed."
-        );
-        return;
-      }
 
       const saveRes = await fetch("/api/profiles/me/avatar", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          secureUrl: uploadData.secure_url,
-          publicId: uploadData.public_id,
+          secureUrl: uploaded.secureUrl,
+          publicId: uploaded.publicId,
         }),
       });
 
@@ -219,8 +149,12 @@ export function ProfileEditor({ initialProfile }: ProfileEditorProps) {
         variant: "success",
       });
       router.refresh();
-    } catch {
-      setStatusError("Unexpected error while uploading avatar.");
+    } catch (error) {
+      setStatusError(
+        error instanceof Error
+          ? error.message
+          : "Unexpected error while uploading avatar."
+      );
     } finally {
       setUploadingAvatar(false);
     }

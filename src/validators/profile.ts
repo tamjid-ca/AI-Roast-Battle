@@ -22,15 +22,27 @@ export const updateProfileSchema = z.object({
   }),
 });
 
-export const avatarUploadSignSchema = z.object({
-  purpose: z.literal("avatar"),
-  mimeType: z.enum(["image/jpeg", "image/png", "image/webp"]),
-  fileSizeBytes: z
-    .number()
-    .int()
-    .positive()
-    .max(2 * 1024 * 1024, "Avatar file must be 2 MB or smaller"),
-});
+export const uploadSignSchema = z
+  .object({
+    purpose: z.enum(["avatar", "selfie"]).default("avatar"),
+    mimeType: z.enum(["image/jpeg", "image/png", "image/webp"]),
+    fileSizeBytes: z
+      .number()
+      .int()
+      .positive()
+      .max(5 * 1024 * 1024, "Uploaded image must be 5 MB or smaller"),
+  })
+  .superRefine((value, ctx) => {
+    if (value.purpose === "avatar" && value.fileSizeBytes > 2 * 1024 * 1024) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Avatar file must be 2 MB or smaller",
+        path: ["fileSizeBytes"],
+      });
+    }
+  });
+
+export const avatarUploadSignSchema = uploadSignSchema;
 
 export const updateAvatarSchema = z.object({
   secureUrl: z.string().url("Valid Cloudinary image URL is required"),

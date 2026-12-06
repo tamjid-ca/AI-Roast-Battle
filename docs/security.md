@@ -38,8 +38,8 @@ Enforced on the server via `rate_limits` (MongoDB TTL collection) keyed by `user
 ## 5. Media Upload Security (Cloudinary)
 
 - `CLOUDINARY_API_SECRET` and `OPENROUTER_API_KEY` are strictly server-only.
-- `POST /api/uploads/sign` never signs arbitrary client parameters; the server constructs `folder` (`roast-battle/avatars/<userId>` or `roast-battle/selfies/<userId>`), `allowed_formats` (`jpg,jpeg,png,webp`), max file size constraints, and safe transformations.
-- Phase 7 selfie uploads require an explicit `consentConfirmed: true` flag explaining AI vision processing, enforce upload validation, and support immediate user deletion + scheduled retention cleanup (`cloudinary.uploader.destroy`).
+- `POST /api/uploads/sign` never signs arbitrary client parameters; the server constructs `folder` (`ai-roast-battle/avatars/<userId>` or `ai-roast-battle/selfies/<userId>`), `allowed_formats` (`jpg,jpeg,png,webp`), max file size constraints (`2 MB` avatars / `5 MB` selfies), and safe transformations.
+- Phase 7 selfie uploads require an explicit `consentConfirmed: true` flag explaining AI vision processing, enforce asset-prefix & bucket URL ownership validation, and support immediate deletion (`DELETE /api/uploads/[publicId]`) or ephemeral post-generation purge (`cloudinary.uploader.destroy`).
 
 ---
 

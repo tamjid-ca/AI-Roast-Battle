@@ -12,6 +12,10 @@ import {
   type TextRoastPromptInput,
 } from "@/lib/ai/prompts/text-roast";
 import {
+  buildVisionRoastPrompts,
+  type VisionRoastPromptInput,
+} from "@/lib/ai/prompts/vision-roast";
+import {
   aiBattleRoastPairSchema,
   type AiBattleRoastPair,
 } from "@/validators/battle";
@@ -57,8 +61,12 @@ const BATTLE_PAIR_JSON_SCHEMA = {
 
 let cachedClient: OpenAI | null = null;
 let cachedApiKey: string | null = null;
+const verifiedVisionModels = new Map<string, number>();
 
-function getOpenRouterClient(): { client: OpenAI; model: string } {
+function getOpenRouterClient(kind: "text" | "vision" = "text"): {
+  client: OpenAI;
+  model: string;
+} {
   const env = getServerEnv();
   if (!env.OPENROUTER_API_KEY) {
     throw new AppError(
@@ -86,7 +94,70 @@ function getOpenRouterClient(): { client: OpenAI; model: string } {
 
   return {
     client: cachedClient,
-    model: env.OPENROUTER_MODEL,
+    model: kind === "vision" ? env.OPENROUTER_VISION_MODEL : env.OPENROUTER_MODEL,
+  };
+}
+
+/** Query OpenRouter's model catalog to verify whether a model supports image inputs. */
+export async function verifyVisionModelCapability(
+  explicitModelId?: string
+): Promise<{
+  modelId: string;
+  supportsImageInput: boolean;
+  inputModalities: string[];
+}> {
+  const modelId = explicitModelId ?? getServerEnv().OPENROUTER_VISION_MODEL;
+  const cachedUntil = verifiedVisionModels.get(modelId);
+  if (cachedUntil && cachedUntil > Date.now()) {
+    return {
+      modelId,
+      supportsImageInput: true,
+      inputModalities: ["text", "image"],
+    };
+  }
+
+  const res = await fetch(`${OPENROUTER_BASE_URL}/models`, {
+    signal: AbortSignal.timeout(8_000),
+    cache: "no-store",
+  });
+
+  if (!res.ok) {
+    throw new AppError(
+      "AI_UNAVAILABLE",
+      "Could not verify OpenRouter vision model capabilities",
+      503
+    );
+  }
+
+  const payload = (await res.json()) as {
+    data?: Array<{
+      id?: string;
+      architecture?: { input_modalities?: string[]; modality?: string };
+    }>;
+  };
+
+  const match = payload.data?.find((entry) => entry.id === modelId);
+  if (!match) {
+    throw new AppError(
+      "AI_VISION_UNSUPPORTED",
+      `Configured OPENROUTER_VISION_MODEL '${modelId}' was not found on OpenRouter`,
+      502
+    );
+  }
+
+  const modalities = match.architecture?.input_modalities ?? [];
+  const supportsImageInput =
+    modalities.includes("image") ||
+    Boolean(match.architecture?.modality?.includes("image"));
+
+  if (supportsImageInput) {
+    verifiedVisionModels.set(modelId, Date.now() + 3_600_000);
+  }
+
+  return {
+    modelId,
+    supportsImageInput,
+    inputModalities: modalities,
   };
 }
 
@@ -238,8 +309,9 @@ export interface GeneratedBattleRoastResult {
 }
 
 async function executeOpenRouterStructuredCompletion<T>(input: {
+  modelKind?: "text" | "vision";
   systemPrompt: string;
-  userPrompt: string;
+  userContent: string | OpenAI.Chat.Completions.ChatCompletionContentPart[];
   schemaName: string;
   jsonSchema: Record<string, unknown>;
   maxTokens: number;
@@ -254,7 +326,7 @@ async function executeOpenRouterStructuredCompletion<T>(input: {
     totalTokens: number;
   };
 }> {
-  const { client, model } = getOpenRouterClient();
+  const { client, model } = getOpenRouterClient(input.modelKind ?? "text");
   const startedAt = Date.now();
   let useJsonObjectFallback = false;
 
@@ -266,7 +338,7 @@ async function executeOpenRouterStructuredCompletion<T>(input: {
         max_tokens: input.maxTokens,
         messages: [
           { role: "system", content: input.systemPrompt },
-          { role: "user", content: input.userPrompt },
+          { role: "user", content: input.userContent },
         ],
         response_format: useJsonObjectFallback
           ? { type: "json_object" }
@@ -308,6 +380,17 @@ async function executeOpenRouterStructuredCompletion<T>(input: {
       if (status === 400 && !useJsonObjectFallback) {
         useJsonObjectFallback = true;
         continue;
+      }
+
+      if (
+        input.modelKind === "vision" &&
+        (status === 400 || status === 422)
+      ) {
+        throw new AppError(
+          "AI_VISION_UNSUPPORTED",
+          "Configured OpenRouter vision model could not process this image.",
+          502
+        );
       }
 
       if (attempt < MAX_TRANSIENT_RETRIES && isRetryableProviderError(error)) {
@@ -352,11 +435,38 @@ export async function generateRoastBatchFromOpenRouter(
 ): Promise<GeneratedRoastBatchResult> {
   const { systemPrompt, userPrompt } = buildTextRoastPrompts(input);
   const result = await executeOpenRouterStructuredCompletion({
+    modelKind: "text",
     systemPrompt,
-    userPrompt,
+    userContent: userPrompt,
     schemaName: "roast_batch",
     jsonSchema: ROAST_JSON_SCHEMA,
     maxTokens: 650,
+    parseOutput: (raw) => parseAiRoastBatch(raw, input.count),
+  });
+
+  return {
+    roasts: result.data.roasts,
+    modelUsed: result.modelUsed,
+    latencyMs: result.latencyMs,
+    tokenUsage: result.tokenUsage,
+  };
+}
+
+/** Generate 3-5 structured selfie/vision roasts via OpenRouter multimodal completion. */
+export async function generateVisionRoastBatchFromOpenRouter(
+  input: VisionRoastPromptInput & { imageUrl: string }
+): Promise<GeneratedRoastBatchResult> {
+  const { systemPrompt, userPrompt } = buildVisionRoastPrompts(input);
+  const result = await executeOpenRouterStructuredCompletion({
+    modelKind: "vision",
+    systemPrompt,
+    userContent: [
+      { type: "text", text: userPrompt },
+      { type: "image_url", image_url: { url: input.imageUrl, detail: "auto" } },
+    ],
+    schemaName: "vision_roast_batch",
+    jsonSchema: ROAST_JSON_SCHEMA,
+    maxTokens: 700,
     parseOutput: (raw) => parseAiRoastBatch(raw, input.count),
   });
 
@@ -374,8 +484,9 @@ export async function generateBattleRoastsFromOpenRouter(
 ): Promise<GeneratedBattleRoastResult> {
   const { systemPrompt, userPrompt } = buildBattleRoastPrompts(input);
   const result = await executeOpenRouterStructuredCompletion({
+    modelKind: "text",
     systemPrompt,
-    userPrompt,
+    userContent: userPrompt,
     schemaName: "battle_roast_pair",
     jsonSchema: BATTLE_PAIR_JSON_SCHEMA,
     maxTokens: 520,
