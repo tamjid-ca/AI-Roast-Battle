@@ -34,6 +34,19 @@ export function fail(
   );
 }
 
+/** Safely parse a JSON request body, throwing a 400 AppError on malformed JSON. */
+export async function parseJsonBody(request: Request): Promise<unknown> {
+  try {
+    return await request.json();
+  } catch {
+    throw new AppError(
+      "INVALID_JSON",
+      "Request body must be valid JSON",
+      400
+    );
+  }
+}
+
 /** Map domain, validation, and MongoDB duplicate-key errors to safe API responses. */
 export function handleApiError(error: unknown) {
   unstable_rethrow(error);
@@ -42,8 +55,21 @@ export function handleApiError(error: unknown) {
     return fail(error.code, error.message, error.status, error.details);
   }
 
+  if (error instanceof SyntaxError) {
+    return fail("INVALID_JSON", "Request body must be valid JSON", 400);
+  }
+
   if (error instanceof ZodError) {
     return fail("VALIDATION_ERROR", "Invalid request data", 400, error.flatten());
+  }
+
+  if (
+    typeof error === "object" &&
+    error !== null &&
+    "name" in error &&
+    (error as { name?: unknown }).name === "CastError"
+  ) {
+    return fail("INVALID_ID", "Invalid resource identifier", 400);
   }
 
   if (

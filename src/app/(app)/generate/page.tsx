@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import { RoastGeneratorStudio } from "@/components/features/generator/roast-generator-studio";
 import { PageHeader } from "@/components/layout/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -10,6 +11,7 @@ import { listMyRoasts } from "@/services/roast.service";
 export const metadata: Metadata = { title: "AI Roast Generator" };
 
 async function GenerateContent() {
+  await connection();
   const session = await getOptionalActiveSession();
   if (!session) {
     return (

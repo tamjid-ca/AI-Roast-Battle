@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import { ArrowLeft } from "lucide-react";
 import { BattleDetailView } from "@/components/features/battles/battle-detail-view";
 import { PageHeader } from "@/components/layout/page-header";
@@ -19,6 +20,7 @@ async function loadBattleDetailData(
   params: Promise<{ id: string }>,
   searchParams: Promise<{ inviteCode?: string }>
 ) {
+  await connection();
   const [{ id }, query, viewer] = await Promise.all([
     params,
     searchParams,

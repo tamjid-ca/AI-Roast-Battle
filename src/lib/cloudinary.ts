@@ -98,6 +98,9 @@ export function assertOwnedUploadAsset(input: {
 
   if (
     input.publicId.includes("..") ||
+    input.publicId.includes("\\") ||
+    input.publicId.includes("?") ||
+    input.publicId.includes("#") ||
     !input.publicId.startsWith(expectedPrefix)
   ) {
     throw new AppError(
@@ -108,10 +111,13 @@ export function assertOwnedUploadAsset(input: {
   }
 
   const expectedUrlPrefix = `https://res.cloudinary.com/${cloudName}/image/upload/`;
-  if (!input.secureUrl.startsWith(expectedUrlPrefix)) {
+  if (
+    !input.secureUrl.startsWith(expectedUrlPrefix) ||
+    !input.secureUrl.includes(`/${input.publicId}`)
+  ) {
     throw new AppError(
       "INVALID_ASSET_URL",
-      `${label} URL must originate from this application's Cloudinary bucket`,
+      `${label} URL must originate from your account folder in this application's Cloudinary bucket`,
       400
     );
   }

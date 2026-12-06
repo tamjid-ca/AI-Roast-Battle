@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { connection } from "next/server";
 import { ArrowLeft, Lock } from "lucide-react";
 import { RoastDetailView } from "@/components/features/arena/roast-detail-view";
 import { PageHeader } from "@/components/layout/page-header";
@@ -19,6 +20,7 @@ async function RoastDetailContent({
 }: {
   params: Promise<{ id: string }>;
 }) {
+  await connection();
   const { id } = await params;
   const viewer = await getOptionalActiveSession();
 

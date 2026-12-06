@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { connection } from "next/server";
 import { ArrowLeft, MessageSquare } from "lucide-react";
 import { HotSeatRevengePanel } from "@/components/features/arena/hot-seat-revenge-panel";
 import { RoastReactionBar } from "@/components/features/arena/roast-reaction-bar";
@@ -23,6 +24,7 @@ async function HotSeatDetailContent({
 }: {
   params: Promise<{ id: string }>;
 }) {
+  await connection();
   const { id } = await params;
   const viewer = await getOptionalActiveSession();
 

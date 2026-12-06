@@ -1,6 +1,9 @@
 import { z } from "zod";
-import { LEADERBOARD_SCOPES } from "@/models/leaderboard-snapshot.model";
-import { VOTE_REACTIONS, VOTE_TARGET_TYPES } from "@/models/vote.model";
+import {
+  LEADERBOARD_SCOPES,
+  VOTE_REACTIONS,
+  VOTE_TARGET_TYPES,
+} from "@/lib/constants";
 
 export const castVoteSchema = z
   .object({

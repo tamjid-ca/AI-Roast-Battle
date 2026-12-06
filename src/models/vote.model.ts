@@ -1,10 +1,17 @@
 import mongoose, { Schema, type InferSchemaType, type Model } from "mongoose";
+import {
+  VOTE_REACTIONS,
+  VOTE_TARGET_TYPES,
+  type VoteReaction,
+  type VoteTargetType,
+} from "@/lib/constants";
 
-export const VOTE_TARGET_TYPES = ["roast", "battle"] as const;
-export type VoteTargetType = (typeof VOTE_TARGET_TYPES)[number];
-
-export const VOTE_REACTIONS = ["fire", "mid", "trash"] as const;
-export type VoteReaction = (typeof VOTE_REACTIONS)[number];
+export {
+  VOTE_REACTIONS,
+  VOTE_TARGET_TYPES,
+  type VoteReaction,
+  type VoteTargetType,
+};
 
 const voteSchema = new Schema(
   {

@@ -15,7 +15,11 @@ import {
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/components/ui/toast";
-import { REPORT_REASONS, type ReportReason, type ReportTargetType } from "@/models/report.model";
+import {
+  REPORT_REASONS,
+  type ReportReason,
+  type ReportTargetType,
+} from "@/lib/constants";
 
 const REASON_LABELS: Record<ReportReason, string> = {
   hate_speech: "Hate Speech / Slurs",

@@ -4,7 +4,7 @@ import {
   REPORT_REASONS,
   REPORT_STATUSES,
   REPORT_TARGET_TYPES,
-} from "@/models/report.model";
+} from "@/lib/constants";
 
 export const arenaFeedQuerySchema = z.object({
   sort: z.enum(["recent", "top"]).default("recent"),

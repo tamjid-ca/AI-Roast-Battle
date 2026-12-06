@@ -179,7 +179,7 @@ export function AppShell({
 
           <div className="hidden items-center gap-2 text-xs text-muted-foreground md:flex">
             <span className="inline-block size-2 rounded-full bg-orange-500" />
-            <span>Dark Arena · Season 1 Staging</span>
+            <span>Dark Arena · Season 1 Live</span>
           </div>
 
           <div className="flex items-center gap-2">

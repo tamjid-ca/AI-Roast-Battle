@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:live-ai": "vitest run tests/live/openrouter-live.test.ts"
+    "test:live-ai": "vitest run tests/live/openrouter-live.test.ts",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@auth/mongodb-adapter": "^3.11.3",
@@ -34,6 +35,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/bcryptjs": "^2.4.6",
     "@types/node": "^24.19.4",

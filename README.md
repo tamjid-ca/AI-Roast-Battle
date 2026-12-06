@@ -44,7 +44,7 @@ A dark-mode-only social entertainment platform where users get roasted by AI, en
    ```
 4. Run verification checks:
    ```bash
-   npx tsc --noEmit && npm run lint && npm test
+   npx tsc --noEmit && npm run lint && npm test && npm run build && npm run test:e2e
    ```
 
 ---
@@ -61,4 +61,5 @@ A dark-mode-only social entertainment platform where users get roasted by AI, en
 - **Phase 7 (Image Uploads & Vision Roasting):** Completed — verified `OPENROUTER_VISION_MODEL` multimodal capability (`openai/gpt-4o-mini`), server-signed Cloudinary selfie uploads (`<= 5 MB`) scoped to `ai-roast-battle/selfies/<userId>`, ownership-checked `DELETE /api/uploads/[publicId]`, explicit consent & retention toggles (`POST /api/roasts/generate-vision`), safety-constrained vision prompts, and Selfie Vision tab in `/generate`.
 - **Phase 8 (Social Features):** Completed — Follow/unfollow social graph + `followers_only` profile unlocking, paginated followers/following lists, idempotent Saved/Bookmarked Roasts (`/saved`), Hot Seat loss acceptance & Revenge Roasts, Battle Comments, cursor-paginated Notifications (`/notifications` + unread badge), and Daily Roast of the Day spotlight.
 - **Phase 9 (Advanced & Future-Vision Experiences):** Completed — Roast Roulette quick-draw pairing, 4–8 participant Group Roast battles (`maxParticipants`, early host start at 4+, multi-player AI generation & finalization), offline Canvas `1200x675` PNG Shareable Roast & Battle Cards, and visibility-aware 10s Live Voting polling on battle rooms.
-- **Next Phase:** Phase 10 — Production Readiness & Polish.
+- **Phase 10 (Security Hardening, Performance, QA & Release Readiness):** Completed — extracted browser-safe domain constants (`src/lib/constants.ts`) preventing Mongoose client bundle leakage, added `trustHost: true` and `auth:login` brute-force rate limiting, added `parseJsonBody`/`CastError` safe `400` responses, enforced Content Security Policy headers in `next.config.ts`, implemented `GET /api/health` readiness probes, added `error.tsx`/`global-error.tsx`/`loading.tsx`, added `robots.ts`/`sitemap.ts`/`opengraph-image.tsx` + OpenGraph/Twitter metadata, aligned Next.js 16 `connection()` dynamic boundaries, and verified end-to-end with `@playwright/test` E2E + Vitest + production build.
+- **Project Status:** **Complete (Phases 0–10 verified and release-ready).**

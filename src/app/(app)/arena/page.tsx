@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import { ArenaBoard } from "@/components/features/arena/arena-board";
 import { PageHeader } from "@/components/layout/page-header";
 import { RoastCardSkeleton } from "@/components/ui/feedback";
@@ -13,6 +14,7 @@ import {
 export const metadata: Metadata = { title: "Public Arena" };
 
 async function ArenaContent() {
+  await connection();
   const viewer = await getOptionalActiveSession();
   const [feedPage, requestsPage, dailyRoast] = await Promise.all([
     getArenaFeed({

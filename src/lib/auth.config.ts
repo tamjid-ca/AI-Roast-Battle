@@ -27,6 +27,7 @@ export function applyJwtUserClaims(token: JWT, user?: User): JWT {
 
 /** Edge-safe Auth.js config (no Mongoose or MongoClient imports). */
 export const authConfig: NextAuthConfig = {
+  trustHost: true,
   pages: {
     signIn: "/sign-in",
   },

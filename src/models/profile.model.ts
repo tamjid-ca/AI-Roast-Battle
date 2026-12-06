@@ -1,8 +1,11 @@
 import mongoose, { Schema, type InferSchemaType, type Model } from "mongoose";
+import {
+  PROFILE_VISIBILITIES,
+  type ProfileVisibility,
+} from "@/lib/constants";
 import { ROAST_STYLES } from "@/lib/scoring";
 
-export const PROFILE_VISIBILITIES = ["public", "followers_only"] as const;
-export type ProfileVisibility = (typeof PROFILE_VISIBILITIES)[number];
+export { PROFILE_VISIBILITIES, type ProfileVisibility };
 
 const profileSchema = new Schema(
   {

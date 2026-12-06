@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import { LeaderboardBoard } from "@/components/features/leaderboard/leaderboard-board";
 import { PageHeader } from "@/components/layout/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -8,6 +9,7 @@ import { getLeaderboard } from "@/services/leaderboard.service";
 export const metadata: Metadata = { title: "Leaderboard" };
 
 async function LeaderboardContent() {
+  await connection();
   const initialData = await getLeaderboard({
     scope: "all_time",
     page: 1,

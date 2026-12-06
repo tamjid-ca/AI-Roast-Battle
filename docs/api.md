@@ -82,8 +82,11 @@ All API routes live under `src/app/api/**` and execute on the default Node.js ru
 | `GET, PATCH /api/notifications` | Required | Cursor-paginated notifications + mark read |
 | `GET /api/arena/roast-of-the-day` | Public | Current Daily Roast of the Day |
 
-### Phase 4+ / 10 — Admin Moderation
+### Phase 4+ / 10 — Admin Moderation & Operations
 | Method & Path | Auth | Purpose |
 | :--- | :---: | :--- |
 | `GET /api/admin/reports` | Moderator/Admin | Paginated report queue |
 | `PATCH /api/admin/reports/[id]` | Moderator/Admin | Resolve report (`hide_content`, `remove_content`, `suspend_user`, `dismiss`) |
+| `GET /api/health` | Public (`no-store`) | Live MongoDB ping & non-secret server/AI/Cloudinary readiness probe (`200` / `503`) |
+
+> **Global Error Mapping:** Malformed JSON bodies map deterministically to `400 INVALID_JSON` (`parseJsonBody` / `handleApiError`), and malformed Mongoose ObjectId casts map to `400 INVALID_ID`.

@@ -1,6 +1,7 @@
 import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import { MongoDBAdapter } from "@auth/mongodb-adapter";
+import { AppError } from "@/lib/api-response";
 import { applyJwtUserClaims, authConfig } from "@/lib/auth.config";
 import { getMongoClientPromise } from "@/lib/db/mongo-client";
 import { profileRepository } from "@/repositories/profile.repository";
@@ -26,10 +27,17 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         const parsed = signInSchema.safeParse(credentials);
         if (!parsed.success) return null;
 
-        return verifyUserCredentials(
-          parsed.data.identifier,
-          parsed.data.password
-        );
+        try {
+          return await verifyUserCredentials(
+            parsed.data.identifier,
+            parsed.data.password
+          );
+        } catch (error) {
+          if (error instanceof AppError && error.code === "RATE_LIMITED") {
+            return null;
+          }
+          throw error;
+        }
       },
     }),
   ],

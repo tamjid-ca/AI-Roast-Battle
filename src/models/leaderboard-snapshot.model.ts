@@ -1,7 +1,7 @@
 import mongoose, { Schema, type InferSchemaType, type Model } from "mongoose";
+import { LEADERBOARD_SCOPES, type LeaderboardScope } from "@/lib/constants";
 
-export const LEADERBOARD_SCOPES = ["all_time", "season"] as const;
-export type LeaderboardScope = (typeof LEADERBOARD_SCOPES)[number];
+export { LEADERBOARD_SCOPES, type LeaderboardScope };
 
 const leaderboardSnapshotSchema = new Schema(
   {

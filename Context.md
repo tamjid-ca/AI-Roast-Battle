@@ -21,8 +21,8 @@
 
 ## Current project status
 
-- **Current Phase:** Phase 9 — Advanced & Future-Vision Experiences (**Complete**)
-- **Overall Completion:** ~94% (Phases 0–9 complete: full social roast & battle platform including Roast Roulette, 4–8 participant Group Roast lobbies, offline PNG Shareable Roast & Battle Cards, and visibility-aware live voting updates).
+- **Current Phase:** Phase 10 — Security Hardening, Performance, QA & Release Readiness (**Complete**)
+- **Overall Completion:** **100%** (Phases 0–10 complete: full-stack AI Roast Battle platform hardened, SEO/metadata/error-boundaries/health-check configured, static/integration/production-build/Playwright E2E checks passing).
 
 ---
 
@@ -44,24 +44,27 @@
 - Follow/unfollow social graph, `followers_only` profile unlock, Saved/Bookmarked Roasts, Hot Seat accept-loss & Revenge Roasts, Battle Comments, Notifications, and Daily Roast of the Day.
 
 ### Phase 9
-- Extended `BattleModel` (`maxParticipants: 2..8`), `src/validators/battle.ts` (`roulette` & `group` creation, `start` action, mode filter `battleListQuerySchema`, `aiGroupBattleRoastsSchema`), `BattleRepository` (`transitionGroupToSubmissions`, `mode` filter, joined group battle lookup in `"mine"`), and `BattleParticipantRepository` (`deleteParticipant` rollback guard, `findJoinedBattleIds`).
-- Created multi-player prompt builder `src/lib/ai/prompts/group-roast.ts` and exported `parseAiGroupBattleRoasts` + `generateGroupBattleRoastsFromOpenRouter` in `src/lib/ai/openrouter.ts`.
-- Extended `src/services/battle.service.ts` for Roast Roulette rapid matching (`mode: "roulette"`), 4–8 player Group Roast capacity joining & host early-start (`acceptedCount >= 4`), synchronized group AI roast generation, and tie-safe multi-player `finalizeBattle`.
-- Created [shareable-card-dialog.tsx](file:///Users/mdshahadathossain/Documents/AI%20Roast%20Battle%20/AI-Roast-Battle/src/components/features/social/shareable-card-dialog.tsx) (`1200x675` dark-mode PNG exporter + post/link copy) wired into `/roasts/[id]` (`RoastDetailView`) and `/battles/[id]` (`BattleDetailView`).
-- Updated `BattlesHub` (`/battles`) with one-click **Roast Roulette** spin, 4-mode creation modal (including 4–8 seat selector), and Roulette/Group tabs, plus updated `BattleDetailView` (`/battles/[id]`) with visibility-aware 10s **Live Voting** auto-polling, Group Join/Start actions, and dynamic 2–8 contender grids.
-- Added Vitest tests (`tests/unit/phase9-experiences.test.ts`, `tests/integration/phase9-battles-db.test.ts`).
+- Roast Roulette quick-draw pairing, 4–8 participant Group Roast lobbies & early host start, multi-player OpenRouter prompts & tie-safe finalization, offline `1200x675` Canvas PNG Shareable Cards, and visibility-aware 10s Live Voting updates.
+
+### Phase 10
+- **Browser-Safe Domain Constants (`src/lib/constants.ts`):** Extracted `REPORT_REASONS`, `REPORT_STATUSES`, `REPORT_TARGET_TYPES`, `MODERATION_ACTIONS`, `PROFILE_VISIBILITIES`, `VOTE_REACTIONS`, `VOTE_TARGET_TYPES`, and `LEADERBOARD_SCOPES` from Mongoose model files into pure TypeScript, resolving client-bundle `mongoose.models.Report` evaluation errors in browser chunks.
+- **Security & Auth Hardening:** Added `trustHost: true` (`src/lib/auth.config.ts`) for production/reverse-proxy Auth.js support, added `auth:login` brute-force throttling (`20 / 15min` per normalized identifier in `src/services/auth.service.ts`), enforced `secureUrl` publicId matching (`src/lib/cloudinary.ts`), added `parseJsonBody` + `SyntaxError`/`CastError` `400` mappings (`src/lib/api-response.ts`), and added strict `Content-Security-Policy` & `X-DNS-Prefetch-Control` headers (`next.config.ts`).
+- **Health Check, Next 16 Boundaries & Error Recovery:** Implemented non-secret `GET /api/health` (`src/services/health.service.ts` + `src/app/api/health/route.ts`), added `await connection()` before dynamic Auth/DB calls in SSR Suspense boundaries (`session-slots.tsx`, `arena`, `battles`, `battles/[id]`, `leaderboard`, `generate`, `roasts/[id]`, `arena/requests/[id]`, `u/[username]`), removed unused Phase 1 `phase-placeholder.tsx`, updated Staging/Foundation badges to Live, and added dark-only `src/app/error.tsx`, `src/app/global-error.tsx`, `src/app/(app)/error.tsx`, `src/app/(app)/loading.tsx`, and `RouteErrorFallback`.
+- **SEO & E2E Suite:** Created `src/lib/site-url.ts`, `src/app/robots.ts`, `src/app/sitemap.ts` (`"use cache"`), and `src/app/opengraph-image.tsx`; enriched root OpenGraph/Twitter metadata (`src/app/layout.tsx`) and `noindex` on `/admin/moderation`; added Vitest hardening tests (`tests/unit/phase10-hardening.test.ts`, `tests/integration/phase10-health-security-db.test.ts`) and Playwright E2E smoke tests (`playwright.config.ts`, `tests/e2e/smoke.spec.ts`).
 
 ---
 
 ## Current work
 
-- Phase 9 verified cleanly across `typecheck`, `eslint`, and full Vitest unit + MongoMemoryServer suite (**16/16 files, 50/50 tests passed**); Next.js production build verified cleanly across all routes. Ready for **Phase 10 — Production Readiness & Polish** upon user confirmation.
+- **All Phases (0–10) Complete.** Platform verified cleanly across TypeScript, ESLint, Vitest unit + MongoMemoryServer integration tests, Next.js 16 production build, and Playwright Chromium E2E tests against `next start`.
 
 ---
 
 ## Pending work
 
-- **Phase 10:** Production Readiness & Polish (database/API health check endpoint `/api/health`, SEO/metadata/robots/sitemap hygiene, Playwright E2E smoke suite covering core flows, end-to-end security/error-handling audit, and final production deployment verification).
+- None within the Phase 0–10 MVP & Hardening roadmap. Post-release optional expansion items remain clean architectural extension points:
+  - Optional future Voice Roast provider adapter (beyond current MVP scope)
+  - Optional Redis / push pub-sub layer if real-time traffic later exceeds visibility-aware polling.
 
 ---
 
@@ -102,13 +105,13 @@
 
 ## Files changed
 
-### Phase 9 Added / Updated
-- Updated `Context.md`, `README.md`, `docs/database-schema.md`
-- Updated `src/models/battle.model.ts` (`maxParticipants`), `src/validators/battle.ts` (`roulette` & `group`, `start`, mode query filter, `aiGroupBattleRoastsSchema`)
-- Created `src/lib/ai/prompts/group-roast.ts`; updated `src/lib/ai/openrouter.ts` (`parseAiGroupBattleRoasts`, `generateGroupBattleRoastsFromOpenRouter`)
-- Updated `src/repositories/{battle,battle-participant}.repository.ts`, `src/services/battle.service.ts`, `src/app/api/battles/route.ts`, `src/app/(app)/battles/page.tsx`
-- Created `src/components/features/social/shareable-card-dialog.tsx`; updated `src/components/features/arena/roast-detail-view.tsx` and `src/components/features/battles/{battles-hub,battle-detail-view}.tsx`
-- Created `tests/unit/phase9-experiences.test.ts` and `tests/integration/phase9-battles-db.test.ts`.
+### Phase 10 Added / Updated
+- Created `src/lib/constants.ts`, `src/lib/site-url.ts`, `src/services/health.service.ts`, `src/app/api/health/route.ts`, `src/components/layout/route-error-fallback.tsx`, `src/app/error.tsx`, `src/app/global-error.tsx`, `src/app/(app)/error.tsx`, `src/app/(app)/loading.tsx`, `src/app/robots.ts`, `src/app/sitemap.ts`, `src/app/opengraph-image.tsx`
+- Created `playwright.config.ts`, `tests/e2e/smoke.spec.ts`, `tests/unit/phase10-hardening.test.ts`, `tests/integration/phase10-health-security-db.test.ts`
+- Updated `next.config.ts`, `package.json`, `src/lib/api-response.ts`, `src/lib/auth.config.ts`, `src/lib/auth.ts`, `src/lib/cloudinary.ts`, `src/services/auth.service.ts`
+- Updated `src/models/{report,profile,vote,leaderboard-snapshot}.model.ts`, `src/validators/{arena,profile,voting}.ts`, `src/components/features/moderation/report-block-actions.tsx`
+- Updated `src/components/layout/{app-shell,session-slots}.tsx`, `src/app/layout.tsx`, `src/app/(marketing)/page.tsx`, `src/app/admin/moderation/page.tsx`, `src/app/(app)/{arena,battles,battles/[id],leaderboard,generate,roasts/[id],u/[username],arena/requests/[id]}/page.tsx`; removed unused `src/components/layout/phase-placeholder.tsx`
+- Updated `Context.md`, `README.md`, `docs/{api,security,architecture}.md`.
 
 ---
 
@@ -116,31 +119,29 @@
 
 - `npm run typecheck` (`tsc --noEmit`): **Passed** (0 errors).
 - `npm run lint` (`eslint`): **Passed** (0 errors, 0 warnings).
-- `npm test` (`vitest run`, run outside sandbox for `mongodb-memory-server`): **Passed** — **16 test files, 50/50 tests passed** (`26` unit tests, `24` MongoDB integration tests covering Roast Roulette auto-pairing, 4–8 participant Group Roast capacity locking, blocked-user join prevention, host early-start at 4+, group AI roast generation, self-vote locking, and tie-safe multi-player finalization).
-- `npm run build` (`next build`, run outside sandbox): **Passed** — 37 static/partial-prerender/dynamic route entries compiled cleanly (`Proxy` active).
+- `npm test` (`vitest run`, run outside sandbox for `mongodb-memory-server`): **Passed** — **18 test files, 57/57 tests passed** (`30` unit tests across 9 files, `27` MongoDB integration tests across 9 files; OpenRouter AI calls mocked in DB integration tests).
+- `npm run test:live-ai` (`vitest run tests/live/openrouter-live.test.ts`, run outside sandbox): **Passed** — **1/1 live OpenRouter API test passed** (2.65s).
+- `npm run build` (`next build`, run outside sandbox): **Passed** — **41/41** static, partial-prerender, and dynamic route entries compiled cleanly (`Proxy` active, `/api/health` dynamic, `/robots.txt` & `/sitemap.xml` & `/opengraph-image` prerendered).
+- `npm run test:e2e` (`playwright test` via system Chrome against `next start -p 3100`, run outside sandbox): **Passed** — **4/4 E2E smoke suites passed (5.9s)** verifying dark-mode-only UI, CSP & HTTP security headers, public/error/404 routes with zero console/page errors, `/api/health`, `/robots.txt`, `/sitemap.xml`, `401` auth guards, `400 INVALID_JSON`, protected route redirects, and zero mobile viewport overflow.
 
 ---
 
 ## User feedback and decisions
 
-- User issued `Continue from Context.md` after Phase 8 completion.
+- User issued `Continue from Context.md` after Phase 9 completion.
 
 ---
 
 ## Next exact steps
 
-1. **Begin Phase 10 — Production Readiness & Polish:**
-   - Add `/api/health` endpoint checking MongoDB ping connectivity, server env readiness, and AI/Cloudinary config status without leaking secrets.
-   - Audit and enhance `src/app/robots.ts`, `src/app/sitemap.ts`, root metadata/OpenGraph tags, and loading/error boundaries (`error.tsx` / `not-found.tsx`).
-   - Add Playwright E2E smoke test suite covering public routes, auth forms, dark-only visual direction (`html.dark`, no theme toggle), and API health contract.
-   - Perform final codebase security, rate-limit, accessibility, and build verification sweep (`typecheck`, `lint`, `test`, `playwright`, `build`).
+1. **Deployment Readiness & Maintenance:**
+   - Supply production environment secrets (`MONGODB_URI`, `AUTH_SECRET`, `OPENROUTER_API_KEY`, Cloudinary credentials, `NEXT_PUBLIC_APP_URL`) in target hosting environment.
+   - Verify `GET /api/health` returns `200 OK` post-deploy and keep `npm run typecheck && npm run lint && npm test && npm run build && npm run test:e2e` green in CI.
 
 ---
 
 ## Continuation instructions
 
-When the user says **"Continue from Context.md"**:
-1. Read `Context.md` completely and run `git status -s && git log -n 5 --oneline`.
-2. Read `.agents/skills/project-context-management/SKILL.md`, `.agents/skills/application-security-moderation/SKILL.md`, `.agents/skills/nextjs-fullstack-development/SKILL.md`, and `.agents/skills/testing-and-quality-assurance/SKILL.md`.
-3. Inspect `package.json`, `next.config.ts`, `src/app/layout.tsx`, and existing error/not-found routes before implementing Phase 10 production checks and Playwright E2E verification.
-4. Execute **Phase 10 — Production Readiness & Polish**, then verify, finalize `Context.md`, commit & push, and deliver final release readiness summary.
+Phases 0–10 are complete. Future sessions extending post-MVP roadmap features should:
+1. Read `Context.md` completely and inspect `git status -s && git log -n 5 --oneline`.
+2. Preserve dark-mode-only design tokens, `src/lib/constants.ts` browser-safe enums, Next 16 `connection()` boundaries, server-derived identity checks, and test verification before committing further features.

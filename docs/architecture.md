@@ -18,12 +18,17 @@ src/
 │   ├── (auth)/                  # Sign-in, sign-up, onboarding profile setup
 │   ├── (app)/                   # Authenticated/interactive shell (Arena, Generator, Battles, Profile)
 │   ├── admin/moderation/        # Role-guarded moderation queue & audit log
-│   └── api/                     # Thin REST/JSON Route Handlers (Node.js runtime)
+│   ├── error.tsx / global-error.tsx # Dark-only error recovery boundaries & loading states
+│   ├── robots.ts / sitemap.ts   # SEO crawler rules & cached sitemap (`"use cache"`)
+│   ├── opengraph-image.tsx      # Branded 1200x630 OpenGraph preview card
+│   └── api/                     # Thin REST/JSON Route Handlers (Node.js runtime, including `/api/health`)
 ├── components/
 │   ├── ui/                      # Customized shadcn/ui primitives (dark-only tokens)
-│   ├── layout/                  # AppShell, TopNav, SideNav, MobileTabBar, Empty/Error states
+│   ├── layout/                  # AppShell, TopNav, SideNav, MobileTabBar, ErrorFallback
 │   └── features/                # Domain UI modules (generator, arena, battles, leaderboard, profile, social)
 ├── lib/
+│   ├── constants.ts             # Browser-safe domain enums & types (zero Mongoose imports)
+│   ├── site-url.ts              # Canonical URL resolver for metadata, robots, and sitemap
 │   ├── env.ts                   # Zod-validated server environment variables
 │   ├── db/
 │   │   ├── mongoose.ts          # Cached Mongoose connection singleton

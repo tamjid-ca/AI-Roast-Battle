@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { connection } from "next/server";
 import { ProfileView } from "@/components/features/profile/profile-view";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getOptionalActiveSession } from "@/lib/auth-guards";
@@ -13,6 +14,7 @@ async function PublicProfileContent({
 }: {
   params: Promise<{ username: string }>;
 }) {
+  await connection();
   const { username } = await params;
   const viewer = await getOptionalActiveSession();
   const result = await getPublicProfile(username, viewer?.userId);

@@ -1,14 +1,16 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import { BattlesHub } from "@/components/features/battles/battles-hub";
 import { PageHeader } from "@/components/layout/page-header";
 import { RoastCardSkeleton } from "@/components/ui/feedback";
 import { getOptionalActiveSession } from "@/lib/auth-guards";
 import { listBattles } from "@/services/battle.service";
 
-export const metadata: Metadata = { title: "1v1 Battles" };
+export const metadata: Metadata = { title: "Roast Battles" };
 
 async function loadBattlesHubData() {
+  await connection();
   const viewer = await getOptionalActiveSession();
   const initialPage = await listBattles(
     { status: "all", mode: "all", scope: "public", limit: 12 },
@@ -40,9 +42,9 @@ export default function BattlesPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="1v1 Roast Battles"
-        description="Challenge friends or match random contenders to AI-generated 1v1 showdowns voted on by the community."
-        badge="1v1 Arena"
+        title="Roast Battles"
+        description="Challenge friends, spin Roast Roulette, or host 4–8 player Group Roasts voted on by the community."
+        badge="Battle Arena"
       />
       <Suspense
         fallback={

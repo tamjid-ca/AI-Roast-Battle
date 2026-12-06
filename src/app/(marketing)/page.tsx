@@ -88,7 +88,7 @@ export default function LandingPage() {
         <FadeIn className="space-y-6 lg:col-span-6">
           <Badge variant="ember" className="px-3 py-1">
             <Flame className="size-3.5" aria-hidden="true" />
-            Season 1 Foundation · Dark Arena
+            Season 1 Live · Dark Arena
           </Badge>
 
           <h1 className="font-heading text-4xl leading-[1.08] font-bold tracking-tight text-foreground sm:text-5xl lg:text-[3.4rem]">

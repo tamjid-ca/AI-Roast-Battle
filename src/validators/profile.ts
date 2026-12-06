@@ -1,6 +1,6 @@
 import { z } from "zod";
+import { PROFILE_VISIBILITIES } from "@/lib/constants";
 import { ROAST_STYLES } from "@/lib/scoring";
-import { PROFILE_VISIBILITIES } from "@/models/profile.model";
 
 export const updateProfileSchema = z.object({
   displayName: z

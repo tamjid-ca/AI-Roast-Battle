@@ -1,6 +1,7 @@
 import "server-only";
 import bcrypt from "bcryptjs";
 import { AppError } from "@/lib/api-response";
+import { consumeRateLimit } from "@/lib/rate-limit";
 import { profileRepository } from "@/repositories/profile.repository";
 import { userRepository } from "@/repositories/user.repository";
 import type { RegisterInput } from "@/validators/auth";
@@ -75,6 +76,13 @@ export async function verifyUserCredentials(
 ) {
   const trimmed = identifier.trim();
   if (!trimmed || !password) return null;
+
+  await consumeRateLimit({
+    namespace: "auth:login",
+    identifier: trimmed.toLowerCase(),
+    limit: 20,
+    windowSeconds: 900,
+  });
 
   let userRecord = null;
   let profile = null;

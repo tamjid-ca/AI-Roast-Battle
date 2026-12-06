@@ -8,7 +8,10 @@ import { EmptyState, RoastCardSkeleton } from "@/components/ui/feedback";
 import { getOptionalActiveSession } from "@/lib/auth-guards";
 import { listAdminReports } from "@/services/moderation.service";
 
-export const metadata: Metadata = { title: "Moderation Console" };
+export const metadata: Metadata = {
+  title: "Moderation Console",
+  robots: { index: false, follow: false },
+};
 
 async function ModerationContent() {
   const session = await getOptionalActiveSession();

@@ -1,41 +1,25 @@
 import mongoose, { Schema, type InferSchemaType, type Model } from "mongoose";
+import {
+  MODERATION_ACTIONS,
+  REPORT_REASONS,
+  REPORT_STATUSES,
+  REPORT_TARGET_TYPES,
+  type ModerationAction,
+  type ReportReason,
+  type ReportStatus,
+  type ReportTargetType,
+} from "@/lib/constants";
 
-export const REPORT_TARGET_TYPES = [
-  "roast",
-  "comment",
-  "battle",
-  "user",
-  "arena_request",
-] as const;
-export type ReportTargetType = (typeof REPORT_TARGET_TYPES)[number];
-
-export const REPORT_REASONS = [
-  "hate_speech",
-  "harassment",
-  "violence",
-  "pii_doxxing",
-  "nsfw_minor",
-  "spam",
-  "other",
-] as const;
-export type ReportReason = (typeof REPORT_REASONS)[number];
-
-export const REPORT_STATUSES = [
-  "pending",
-  "reviewing",
-  "resolved_action_taken",
-  "resolved_dismissed",
-] as const;
-export type ReportStatus = (typeof REPORT_STATUSES)[number];
-
-export const MODERATION_ACTIONS = [
-  "none",
-  "hide_content",
-  "remove_content",
-  "suspend_user",
-  "dismiss",
-] as const;
-export type ModerationAction = (typeof MODERATION_ACTIONS)[number];
+export {
+  MODERATION_ACTIONS,
+  REPORT_REASONS,
+  REPORT_STATUSES,
+  REPORT_TARGET_TYPES,
+  type ModerationAction,
+  type ReportReason,
+  type ReportStatus,
+  type ReportTargetType,
+};
 
 const reportSchema = new Schema(
   {

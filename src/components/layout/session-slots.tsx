@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { connection } from "next/server";
 import { Bell, LogIn } from "lucide-react";
 import { UserAvatar } from "@/components/features/profile/user-avatar";
 import { SignOutButton } from "@/components/layout/sign-out-button";
@@ -10,6 +11,7 @@ import { getUnreadNotificationCount } from "@/services/notification.service";
 
 async function loadSidebarProfile() {
   try {
+    await connection();
     const session = await getOptionalActiveSession();
     if (!session) return null;
     const [profile, unreadCount] = await Promise.all([
