@@ -12,6 +12,7 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const query = battleListQuerySchema.parse({
       status: searchParams.get("status") ?? undefined,
+      mode: searchParams.get("mode") ?? undefined,
       scope: searchParams.get("scope") ?? undefined,
       inviteCode: searchParams.get("inviteCode") ?? undefined,
       cursor: searchParams.get("cursor") ?? undefined,

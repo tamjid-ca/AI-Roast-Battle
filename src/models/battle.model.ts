@@ -68,6 +68,13 @@ const battleSchema = new Schema(
       default: "pending_acceptance",
       required: true,
     },
+    maxParticipants: {
+      type: Number,
+      default: 2,
+      min: 2,
+      max: 8,
+      required: true,
+    },
     votingDurationHours: {
       type: Number,
       default: BATTLE_DEFAULTS.votingDurationHours,

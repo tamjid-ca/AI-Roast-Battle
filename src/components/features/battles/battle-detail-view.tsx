@@ -18,6 +18,7 @@ import {
 import {
   ReportDialogButton,
 } from "@/components/features/moderation/report-block-actions";
+import { ShareableCardDialog } from "@/components/features/social/shareable-card-dialog";
 import { UserAvatar } from "@/components/features/profile/user-avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -108,12 +109,59 @@ export function BattleDetailView({
     return () => clearInterval(id);
   }, []);
 
+  // Lightweight live-voting & lobby auto-refresh while battle is active and tab is visible.
+  React.useEffect(() => {
+    const isLiveStatus =
+      battle.status === "pending_acceptance" ||
+      battle.status === "awaiting_submissions" ||
+      battle.status === "voting_open" ||
+      battle.status === "finalizing";
+    if (!isLiveStatus) return;
+
+    const interval = setInterval(() => {
+      if (document.visibilityState !== "visible") return;
+      const params = initialInviteCode
+        ? `?inviteCode=${encodeURIComponent(initialInviteCode)}`
+        : "";
+      void fetch(`/api/battles/${battle.id}${params}`)
+        .then((res) => (res.ok ? parseBattleApiResponse<EnrichedBattleDTO>(res) : null))
+        .then((fresh) => {
+          if (fresh) {
+            setBattle(fresh);
+            setNowMs(Date.now());
+          }
+        })
+        .catch(() => {});
+    }, 10_000);
+
+    return () => clearInterval(interval);
+  }, [battle.id, battle.status, initialInviteCode]);
+
   const statusMeta = BATTLE_STATUS_META[battle.status];
-  const canRespond =
+  const acceptedCount = battle.participants.filter(
+    (p) => p.inviteStatus === "accepted"
+  ).length;
+  const canJoinGroup =
     isAuthenticated &&
+    battle.mode === "group" &&
     battle.status === "pending_acceptance" &&
-    battle.challengerId !== currentUserId &&
-    (battle.opponentId === currentUserId || battle.opponentId === null);
+    !battle.isViewerParticipant &&
+    acceptedCount < battle.maxParticipants;
+
+  const canStartGroupEarly =
+    isAuthenticated &&
+    battle.mode === "group" &&
+    battle.status === "pending_acceptance" &&
+    battle.challengerId === currentUserId &&
+    acceptedCount >= 4;
+
+  const canRespond =
+    canJoinGroup ||
+    (isAuthenticated &&
+      battle.mode !== "group" &&
+      battle.status === "pending_acceptance" &&
+      battle.challengerId !== currentUserId &&
+      (battle.opponentId === currentUserId || battle.opponentId === null));
 
   const canFinalizeNow =
     isAuthenticated &&
@@ -129,7 +177,7 @@ export function BattleDetailView({
     Boolean(battle.votingEndsAt) &&
     new Date(battle.votingEndsAt!).getTime() > nowMs;
 
-  const handleRespond = async (action: "accept" | "decline") => {
+  const handleRespond = async (action: "accept" | "decline" | "start") => {
     setResponding(true);
     try {
       const res = await fetch(`/api/battles/${battle.id}/respond`, {
@@ -144,10 +192,14 @@ export function BattleDetailView({
       setBattle(updated);
       toast({
         title:
-          action === "accept"
-            ? "Challenge accepted — submit your roast bio!"
-            : "Challenge declined",
-        variant: action === "accept" ? "success" : "default",
+          action === "start"
+            ? "Group submissions opened!"
+            : action === "accept"
+              ? battle.mode === "group"
+                ? "Joined group battle lobby!"
+                : "Challenge accepted — submit your roast bio!"
+              : "Challenge declined",
+        variant: action === "decline" ? "default" : "success",
       });
     } catch (error) {
       toast({
@@ -334,12 +386,18 @@ export function BattleDetailView({
     }
   };
 
-  const challenger = battle.participants.find((p) => p.role === "challenger");
-  const opponent = battle.participants.find((p) => p.role === "opponent");
   const deadlineIso =
     battle.status === "voting_open"
       ? battle.votingEndsAt
       : battle.acceptanceExpiresAt;
+
+  const fighterSlots: Array<EnrichedBattleParticipantDTO | null> =
+    battle.mode === "group"
+      ? battle.participants
+      : [
+          battle.participants.find((p) => p.role === "challenger") ?? null,
+          battle.participants.find((p) => p.role === "opponent") ?? null,
+        ];
 
   return (
     <div className="space-y-6">
@@ -356,15 +414,47 @@ export function BattleDetailView({
               <Badge variant="outline" className="border-white/10 text-zinc-400">
                 {battle.style} · {battle.intensity}
               </Badge>
+              {battle.mode === "group" ? (
+                <Badge variant="outline" className="border-white/10 font-mono text-zinc-300">
+                  {acceptedCount}/{battle.maxParticipants} fighters
+                </Badge>
+              ) : null}
+              {battle.status === "voting_open" ? (
+                <Badge className="border-emerald-500/35 bg-emerald-500/15 text-emerald-300">
+                  Live Voting
+                </Badge>
+              ) : null}
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-zinc-900 px-3 py-1 text-xs text-zinc-300">
                 <Clock className="size-3.5 text-orange-400" />
                 {battle.status === "finalized"
                   ? `${battle.totalVotes} community votes`
                   : formatBattleCountdown(deadlineIso, nowMs)}
               </span>
+
+              <ShareableCardDialog
+                payload={{
+                  kind: "battle",
+                  topic: battle.topicOrPrompt,
+                  modeLabel: BATTLE_MODE_LABELS[battle.mode],
+                  statusLabel: statusMeta.label,
+                  totalVotes: battle.totalVotes,
+                  fighters: battle.participants.map((p) => ({
+                    handle: p.profile?.username ?? "fighter",
+                    displayName: p.profile?.displayName ?? "Fighter",
+                    roast: p.roastContent ?? "",
+                    angle: p.roastAngle ?? "Showdown",
+                    score: p.battleVoteScore,
+                    isWinner:
+                      battle.status === "finalized" &&
+                      !battle.isDraw &&
+                      battle.winnerUserId === p.userId,
+                  })),
+                  sharePath: `/battles/${battle.id}`,
+                }}
+              />
 
               <ReportDialogButton
                 targetType="battle"
@@ -409,16 +499,50 @@ export function BattleDetailView({
         ) : null}
       </Card>
 
+      {canStartGroupEarly ? (
+        <Card className="border-orange-500/35 bg-orange-500/10">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-lg text-orange-200">
+              <Swords className="size-5 text-orange-400" />
+              Ready to Launch Group Submissions ({acceptedCount}/
+              {battle.maxParticipants})
+            </CardTitle>
+            <CardDescription className="text-zinc-300">
+              At least 4 contenders have joined. Launch now to collect bios, or
+              wait for up to {battle.maxParticipants} fighters.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Button
+              type="button"
+              onClick={() => handleRespond("start")}
+              disabled={responding}
+              className="gap-2 bg-gradient-to-r from-orange-500 to-red-600 text-white"
+            >
+              {responding ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                <Sparkles className="size-4" />
+              )}
+              Start Bio Submissions Now
+            </Button>
+          </CardContent>
+        </Card>
+      ) : null}
+
       {canRespond ? (
         <Card className="border-orange-500/35 bg-orange-500/10">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-lg text-orange-200">
               <Swords className="size-5 text-orange-400" />
-              You Are Challenged
+              {battle.mode === "group"
+                ? `Join Group Roast Lobby (${acceptedCount}/${battle.maxParticipants})`
+                : "You Are Challenged"}
             </CardTitle>
             <CardDescription className="text-zinc-300">
-              Accept to enter the bio submission round, or decline to close this
-              invitation.
+              {battle.mode === "group"
+                ? "Grab a seat in this 4–8 fighter circle before the host launches submissions."
+                : "Accept to enter the bio submission round, or decline to close this invitation."}
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-wrap gap-3">
@@ -433,9 +557,9 @@ export function BattleDetailView({
               ) : (
                 <CheckCircle2 className="size-4" />
               )}
-              Accept Battle
+              {battle.mode === "group" ? "Join Group Battle" : "Accept Battle"}
             </Button>
-            {battle.opponentId === currentUserId ? (
+            {battle.mode !== "group" && battle.opponentId === currentUserId ? (
               <Button
                 type="button"
                 variant="outline"
@@ -589,8 +713,13 @@ export function BattleDetailView({
       ) : null}
 
       <div className="grid gap-4 md:grid-cols-2">
-        {[challenger, opponent].map((participant, index) => {
-          const roleLabel = index === 0 ? "Challenger" : "Opponent";
+        {fighterSlots.map((participant, index) => {
+          const roleLabel =
+            battle.mode === "group"
+              ? `Contender #${index + 1}`
+              : index === 0
+                ? "Challenger"
+                : "Opponent";
           if (!participant) {
             return (
               <Card

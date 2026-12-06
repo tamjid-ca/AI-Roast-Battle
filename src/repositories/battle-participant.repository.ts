@@ -123,6 +123,32 @@ export class BattleParticipantRepository {
     return doc ? toParticipantDTO(doc as BattleParticipantDocument) : null;
   }
 
+  async deleteParticipant(battleId: string, userId: string): Promise<void> {
+    if (
+      !mongoose.isValidObjectId(battleId) ||
+      !mongoose.isValidObjectId(userId)
+    ) {
+      return;
+    }
+    await connectMongoose();
+    await BattleParticipantModel.deleteOne({
+      battleId: new mongoose.Types.ObjectId(battleId),
+      userId: new mongoose.Types.ObjectId(userId),
+    });
+  }
+
+  async findJoinedBattleIds(userId: string): Promise<string[]> {
+    if (!mongoose.isValidObjectId(userId)) return [];
+    await connectMongoose();
+    const docs = await BattleParticipantModel.find({
+      userId: new mongoose.Types.ObjectId(userId),
+      inviteStatus: { $in: ["accepted", "pending"] },
+    })
+      .select("battleId")
+      .lean();
+    return docs.map((d) => d.battleId.toString());
+  }
+
   async findByBattleId(battleId: string): Promise<BattleParticipantDTO[]> {
     if (!mongoose.isValidObjectId(battleId)) return [];
     await connectMongoose();

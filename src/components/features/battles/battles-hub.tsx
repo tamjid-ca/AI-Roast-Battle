@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import {
   ArrowRight,
   Clock,
+  Dices,
   Flame,
   KeyRound,
   Loader2,
@@ -65,7 +66,7 @@ interface BattlesHubProps {
   initialServerNowMs: number;
 }
 
-type FeedTab = "all" | "voting_open" | "finalized" | "mine";
+type FeedTab = "all" | "voting_open" | "group" | "roulette" | "finalized" | "mine";
 
 export function BattlesHub({
   currentUserId,
@@ -88,9 +89,9 @@ export function BattlesHub({
 
   // Create battle dialog state
   const [createOpen, setCreateOpen] = React.useState(false);
-  const [mode, setMode] = React.useState<"1v1_friend" | "1v1_random">(
-    "1v1_friend"
-  );
+  const [mode, setMode] = React.useState<
+    "1v1_friend" | "1v1_random" | "roulette" | "group"
+  >("1v1_friend");
   const [opponentUsername, setOpponentUsername] = React.useState("");
   const [topicOrPrompt, setTopicOrPrompt] = React.useState(
     "Who gets humiliated worse by the AI?"
@@ -98,7 +99,9 @@ export function BattlesHub({
   const [style, setStyle] = React.useState<RoastStyle>("savage");
   const [intensity, setIntensity] = React.useState<RoastIntensity>("savage");
   const [votingDurationHours, setVotingDurationHours] = React.useState(24);
+  const [maxParticipants, setMaxParticipants] = React.useState(4);
   const [creating, setCreating] = React.useState(false);
+  const [spinningRoulette, setSpinningRoulette] = React.useState(false);
 
   // Invite code lookup state
   const [inviteInput, setInviteInput] = React.useState("");
@@ -108,6 +111,19 @@ export function BattlesHub({
     const id = setInterval(() => setNowMs(Date.now()), 30_000);
     return () => clearInterval(id);
   }, []);
+
+  const buildFeedParams = (targetTab: FeedTab, nextCursor?: string) => {
+    const params = new URLSearchParams({ limit: "12" });
+    if (nextCursor) params.set("cursor", nextCursor);
+    if (targetTab === "mine") {
+      params.set("scope", "mine");
+    } else if (targetTab === "group" || targetTab === "roulette") {
+      params.set("mode", targetTab);
+    } else if (targetTab !== "all") {
+      params.set("status", targetTab);
+    }
+    return params;
+  };
 
   const fetchTabBattles = async (nextTab: FeedTab) => {
     setTab(nextTab);
@@ -120,13 +136,7 @@ export function BattlesHub({
 
     setLoadingTab(true);
     try {
-      const params = new URLSearchParams({ limit: "12" });
-      if (nextTab === "mine") {
-        params.set("scope", "mine");
-      } else if (nextTab !== "all") {
-        params.set("status", nextTab);
-      }
-
+      const params = buildFeedParams(nextTab);
       const res = await fetch(`/api/battles?${params.toString()}`);
       const data = await parseBattleApiResponse<{
         items: EnrichedBattleDTO[];
@@ -151,12 +161,7 @@ export function BattlesHub({
     if (!cursor || loadingMore) return;
     setLoadingMore(true);
     try {
-      const params = new URLSearchParams({ limit: "12", cursor });
-      if (tab === "mine") {
-        params.set("scope", "mine");
-      } else if (tab !== "all") {
-        params.set("status", tab);
-      }
+      const params = buildFeedParams(tab, cursor);
       const res = await fetch(`/api/battles?${params.toString()}`);
       const data = await parseBattleApiResponse<{
         items: EnrichedBattleDTO[];
@@ -177,12 +182,54 @@ export function BattlesHub({
     }
   };
 
+  const handleSpinRoulette = async () => {
+    if (!isAuthenticated) {
+      toast({
+        title: "Sign in required",
+        description: "Sign in to enter Roast Roulette.",
+        variant: "error",
+      });
+      return;
+    }
+    setSpinningRoulette(true);
+    try {
+      const res = await fetch("/api/battles", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mode: "roulette",
+          style: "savage",
+          intensity: "savage",
+          votingDurationHours: 24,
+        }),
+      });
+      const created = await parseBattleApiResponse<EnrichedBattleDTO>(res);
+      toast({
+        title:
+          created.status === "awaiting_submissions"
+            ? "Roast Roulette matched!"
+            : "Spinning Roast Roulette...",
+        description: "Entering battle room now.",
+        variant: "success",
+      });
+      router.push(`/battles/${created.id}`);
+    } catch (error) {
+      toast({
+        title: "Roulette failed",
+        description: error instanceof Error ? error.message : "Try again",
+        variant: "error",
+      });
+    } finally {
+      setSpinningRoulette(false);
+    }
+  };
+
   const handleCreateBattle = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!isAuthenticated) {
       toast({
         title: "Sign in required",
-        description: "Create an account or sign in to start a 1v1 battle.",
+        description: "Create an account or sign in to start a battle.",
         variant: "error",
       });
       return;
@@ -199,10 +246,12 @@ export function BattlesHub({
             mode === "1v1_friend" && opponentUsername.trim().length > 0
               ? opponentUsername.trim().replace(/^@/, "")
               : undefined,
-          topicOrPrompt,
+          topicOrPrompt:
+            topicOrPrompt.trim().length >= 3 ? topicOrPrompt.trim() : undefined,
           style,
           intensity,
           votingDurationHours,
+          ...(mode === "group" ? { maxParticipants } : {}),
         }),
       });
 
@@ -294,70 +343,122 @@ export function BattlesHub({
           </Button>
         </form>
 
-        <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-          <DialogTrigger asChild>
-            <Button className="gap-2 bg-gradient-to-r from-orange-500 to-red-600 text-white hover:from-orange-400 hover:to-red-500">
-              <Swords className="size-4" />
-              Start 1v1 Battle
-            </Button>
-          </DialogTrigger>
-          <DialogContent className="border-white/10 bg-zinc-950 text-zinc-100 sm:max-w-lg">
-            <DialogHeader>
-              <DialogTitle>Launch a 1v1 Roast Battle</DialogTitle>
-              <DialogDescription>
-                Challenge a specific friend by username, generate a friend invite
-                code, or enter random matchmaking.
-              </DialogDescription>
-            </DialogHeader>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={spinningRoulette}
+            onClick={() => void handleSpinRoulette()}
+            className="gap-2 border-orange-500/40 bg-orange-500/10 text-orange-200 hover:bg-orange-500/20"
+          >
+            {spinningRoulette ? (
+              <Loader2 className="size-4 animate-spin" />
+            ) : (
+              <Dices className="size-4 text-orange-400" />
+            )}
+            Roast Roulette
+          </Button>
 
-            <form onSubmit={handleCreateBattle} className="space-y-4">
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setMode("1v1_friend")}
-                  className={`flex items-center justify-center gap-2 rounded-lg border px-3 py-2.5 text-sm font-medium transition ${
-                    mode === "1v1_friend"
-                      ? "border-orange-500/60 bg-orange-500/15 text-orange-300"
-                      : "border-white/10 bg-zinc-900/70 text-zinc-400 hover:text-zinc-200"
-                  }`}
-                >
-                  <Users className="size-4" />
-                  Friend Challenge
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setMode("1v1_random")}
-                  className={`flex items-center justify-center gap-2 rounded-lg border px-3 py-2.5 text-sm font-medium transition ${
-                    mode === "1v1_random"
-                      ? "border-orange-500/60 bg-orange-500/15 text-orange-300"
-                      : "border-white/10 bg-zinc-900/70 text-zinc-400 hover:text-zinc-200"
-                  }`}
-                >
-                  <Shuffle className="size-4" />
-                  Random Match
-                </button>
-              </div>
+          <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+            <DialogTrigger asChild>
+              <Button className="gap-2 bg-gradient-to-r from-orange-500 to-red-600 text-white hover:from-orange-400 hover:to-red-500">
+                <Swords className="size-4" />
+                Create Battle
+              </Button>
+            </DialogTrigger>
+            <DialogContent className="border-white/10 bg-zinc-950 text-zinc-100 sm:max-w-lg">
+              <DialogHeader>
+                <DialogTitle>Launch a Roast Battle</DialogTitle>
+                <DialogDescription>
+                  Start a 1v1 friend/random duel, spin Roast Roulette, or host
+                  a 4–8 player Group Roast lobby.
+                </DialogDescription>
+              </DialogHeader>
 
-              {mode === "1v1_friend" ? (
-                <div className="space-y-1.5">
-                  <Label htmlFor="opponent-username">
-                    Friend Username (optional — leave blank for Invite Code)
-                  </Label>
-                  <Input
-                    id="opponent-username"
-                    value={opponentUsername}
-                    onChange={(e) => setOpponentUsername(e.target.value)}
-                    placeholder="@username (optional)"
-                    maxLength={25}
-                  />
+              <form onSubmit={handleCreateBattle} className="space-y-4">
+                <div className="grid grid-cols-2 gap-2">
+                  {[
+                    { key: "1v1_friend", label: "Friend 1v1", icon: Users },
+                    { key: "1v1_random", label: "Random 1v1", icon: Shuffle },
+                    { key: "roulette", label: "Roast Roulette", icon: Dices },
+                    { key: "group", label: "Group (4–8)", icon: Flame },
+                  ].map((item) => {
+                    const Icon = item.icon;
+                    const active = mode === item.key;
+                    return (
+                      <button
+                        key={item.key}
+                        type="button"
+                        onClick={() =>
+                          setMode(
+                            item.key as
+                              | "1v1_friend"
+                              | "1v1_random"
+                              | "roulette"
+                              | "group"
+                          )
+                        }
+                        className={`flex items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium transition ${
+                          active
+                            ? "border-orange-500/60 bg-orange-500/15 text-orange-300"
+                            : "border-white/10 bg-zinc-900/70 text-zinc-400 hover:text-zinc-200"
+                        }`}
+                      >
+                        <Icon className="size-4" />
+                        {item.label}
+                      </button>
+                    );
+                  })}
                 </div>
-              ) : (
-                <StatusBanner
-                  variant="info"
-                  title="Random Matchmaking"
-                  description="Random Match joins an open lobby automatically if available, or invites an eligible fighter with random battles enabled."
-                />
-              )}
+
+                {mode === "1v1_friend" ? (
+                  <div className="space-y-1.5">
+                    <Label htmlFor="opponent-username">
+                      Friend Username (optional — leave blank for Invite Code)
+                    </Label>
+                    <Input
+                      id="opponent-username"
+                      value={opponentUsername}
+                      onChange={(e) => setOpponentUsername(e.target.value)}
+                      placeholder="@username (optional)"
+                      maxLength={25}
+                    />
+                  </div>
+                ) : mode === "group" ? (
+                  <div className="space-y-1.5">
+                    <Label htmlFor="group-max-players">
+                      Group Size (4–8 Contenders)
+                    </Label>
+                    <select
+                      id="group-max-players"
+                      value={maxParticipants}
+                      onChange={(e) =>
+                        setMaxParticipants(Number(e.target.value))
+                      }
+                      className="h-9 w-full rounded-md border border-white/10 bg-zinc-900 px-2.5 text-sm text-zinc-100 outline-none focus:border-orange-500"
+                    >
+                      {[4, 5, 6, 7, 8].map((n) => (
+                        <option key={n} value={n}>
+                          {n} Contenders
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                ) : (
+                  <StatusBanner
+                    variant="info"
+                    title={
+                      mode === "roulette"
+                        ? "Surprise Roast Roulette"
+                        : "Random Matchmaking"
+                    }
+                    description={
+                      mode === "roulette"
+                        ? "Instantly pairs you into an open Roulette duel or starts a surprise prompt lobby."
+                        : "Random Match joins an open lobby automatically if available, or invites an eligible fighter with random battles enabled."
+                    }
+                  />
+                )}
 
               <div className="space-y-1.5">
                 <Label htmlFor="battle-topic">Battle Theme / Prompt</Label>
@@ -443,12 +544,15 @@ export function BattlesHub({
             </form>
           </DialogContent>
         </Dialog>
+        </div>
       </div>
 
       <Tabs value={tab} onValueChange={(v) => fetchTabBattles(v as FeedTab)}>
-        <TabsList className="border border-white/10 bg-zinc-950">
+        <TabsList className="flex-wrap border border-white/10 bg-zinc-950">
           <TabsTrigger value="all">All Battles</TabsTrigger>
           <TabsTrigger value="voting_open">Voting Open</TabsTrigger>
+          <TabsTrigger value="group">Group (4–8)</TabsTrigger>
+          <TabsTrigger value="roulette">Roulette</TabsTrigger>
           <TabsTrigger value="finalized">Finalized</TabsTrigger>
           <TabsTrigger value="mine">My Battles</TabsTrigger>
         </TabsList>
@@ -527,58 +631,87 @@ export function BattlesHub({
                     </CardHeader>
 
                     <CardContent className="flex-1 space-y-3">
-                      <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 rounded-lg border border-white/10 bg-zinc-900/60 p-3">
-                        <div className="flex min-w-0 items-center gap-2.5">
-                          <UserAvatar
-                            src={challenger?.profile?.avatarUrl}
-                            displayName={
-                              challenger?.profile?.displayName ?? "Challenger"
-                            }
-                            size="sm"
-                          />
-                          <div className="min-w-0">
-                            <p className="truncate text-sm font-medium text-zinc-100">
-                              {challenger?.profile?.displayName ?? "Challenger"}
-                            </p>
-                            <p className="truncate text-xs text-zinc-400">
-                              @{challenger?.profile?.username ?? "fighter"}
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="flex flex-col items-center px-1">
-                          <span className="font-mono text-xs font-bold text-orange-400">
-                            VS
-                          </span>
-                          {battle.status === "voting_open" ||
-                          battle.status === "finalized" ? (
-                            <span className="font-mono text-[11px] text-zinc-400">
-                              {challenger?.battleVoteScore ?? 0} :{" "}
-                              {opponent?.battleVoteScore ?? 0}
+                      {battle.mode === "group" ? (
+                        <div className="space-y-2 rounded-lg border border-white/10 bg-zinc-900/60 p-3">
+                          <div className="flex items-center justify-between text-xs text-zinc-300">
+                            <span className="font-medium text-orange-300">
+                              Group Roster
                             </span>
-                          ) : null}
-                        </div>
-
-                        <div className="flex min-w-0 items-center justify-end gap-2.5 text-right">
-                          <div className="min-w-0">
-                            <p className="truncate text-sm font-medium text-zinc-100">
-                              {opponent?.profile?.displayName ?? "Open Slot"}
-                            </p>
-                            <p className="truncate text-xs text-zinc-400">
-                              {opponent?.profile
-                                ? `@${opponent.profile.username}`
-                                : "Awaiting opponent"}
-                            </p>
+                            <span className="font-mono">
+                              {battle.participants.length}/
+                              {battle.maxParticipants} fighters
+                            </span>
                           </div>
-                          <UserAvatar
-                            src={opponent?.profile?.avatarUrl}
-                            displayName={
-                              opponent?.profile?.displayName ?? "Open Slot"
-                            }
-                            size="sm"
-                          />
+                          <div className="flex flex-wrap gap-1.5">
+                            {battle.participants.map((member) => (
+                              <Badge
+                                key={member.userId}
+                                variant="outline"
+                                className="border-white/10 bg-zinc-950 text-[11px]"
+                              >
+                                @{member.profile?.username ?? "fighter"}
+                                {battle.status === "voting_open" ||
+                                battle.status === "finalized"
+                                  ? ` · ${member.battleVoteScore}`
+                                  : ""}
+                              </Badge>
+                            ))}
+                          </div>
                         </div>
-                      </div>
+                      ) : (
+                        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 rounded-lg border border-white/10 bg-zinc-900/60 p-3">
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            <UserAvatar
+                              src={challenger?.profile?.avatarUrl}
+                              displayName={
+                                challenger?.profile?.displayName ?? "Challenger"
+                              }
+                              size="sm"
+                            />
+                            <div className="min-w-0">
+                              <p className="truncate text-sm font-medium text-zinc-100">
+                                {challenger?.profile?.displayName ?? "Challenger"}
+                              </p>
+                              <p className="truncate text-xs text-zinc-400">
+                                @{challenger?.profile?.username ?? "fighter"}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="flex flex-col items-center px-1">
+                            <span className="font-mono text-xs font-bold text-orange-400">
+                              VS
+                            </span>
+                            {battle.status === "voting_open" ||
+                            battle.status === "finalized" ? (
+                              <span className="font-mono text-[11px] text-zinc-400">
+                                {challenger?.battleVoteScore ?? 0} :{" "}
+                                {opponent?.battleVoteScore ?? 0}
+                              </span>
+                            ) : null}
+                          </div>
+
+                          <div className="flex min-w-0 items-center justify-end gap-2.5 text-right">
+                            <div className="min-w-0">
+                              <p className="truncate text-sm font-medium text-zinc-100">
+                                {opponent?.profile?.displayName ?? "Open Slot"}
+                              </p>
+                              <p className="truncate text-xs text-zinc-400">
+                                {opponent?.profile
+                                  ? `@${opponent.profile.username}`
+                                  : "Awaiting opponent"}
+                              </p>
+                            </div>
+                            <UserAvatar
+                              src={opponent?.profile?.avatarUrl}
+                              displayName={
+                                opponent?.profile?.displayName ?? "Open Slot"
+                              }
+                              size="sm"
+                            />
+                          </div>
+                        </div>
+                      )}
 
                       {battle.status === "finalized" ? (
                         <div className="flex items-center gap-2 rounded-md border border-orange-500/20 bg-orange-500/10 px-3 py-1.5 text-xs text-orange-200">

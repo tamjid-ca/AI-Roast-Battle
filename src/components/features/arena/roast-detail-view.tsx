@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { RoastReactionBar } from "@/components/features/arena/roast-reaction-bar";
 import { SaveRoastButton } from "@/components/features/roasts/save-roast-button";
+import { ShareableCardDialog } from "@/components/features/social/shareable-card-dialog";
 import {
   BlockUserButton,
   ReportDialogButton,
@@ -278,6 +279,22 @@ export function RoastDetailView({
               <Copy className="size-3" aria-hidden="true" />
               Copy
             </Button>
+
+            <ShareableCardDialog
+              payload={{
+                kind: "roast",
+                title: roast.angle,
+                content: roast.content,
+                angle: roast.angle,
+                style: roast.style,
+                intensity: roast.intensity,
+                authorHandle: roast.author?.username ?? "roaster",
+                subjectHandle: roast.subject?.username ?? null,
+                score: roast.score,
+                fireCount: roast.voteCounts.fire,
+                sharePath: `/roasts/${roast.id}`,
+              }}
+            />
 
             {isOwner ? (
               <>

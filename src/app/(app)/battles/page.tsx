@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: "1v1 Battles" };
 async function loadBattlesHubData() {
   const viewer = await getOptionalActiveSession();
   const initialPage = await listBattles(
-    { status: "all", scope: "public", limit: 12 },
+    { status: "all", mode: "all", scope: "public", limit: 12 },
     viewer?.userId ?? null
   );
   return {

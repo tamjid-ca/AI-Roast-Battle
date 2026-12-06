@@ -20,6 +20,7 @@ export interface BattleDTO {
   intensity: RoastIntensity;
   style: RoastStyle;
   status: BattleStatus;
+  maxParticipants: number;
   votingDurationHours: number;
   acceptanceExpiresAt: string;
   votingStartsAt: string | null;
@@ -44,6 +45,7 @@ function toBattleDTO(doc: BattleDocument & { createdAt?: Date }): BattleDTO {
     intensity: doc.intensity,
     style: doc.style,
     status: doc.status,
+    maxParticipants: doc.maxParticipants ?? 2,
     votingDurationHours: doc.votingDurationHours,
     acceptanceExpiresAt: doc.acceptanceExpiresAt.toISOString(),
     votingStartsAt: doc.votingStartsAt
@@ -69,6 +71,7 @@ export class BattleRepository {
     topicOrPrompt: string;
     intensity: RoastIntensity;
     style: RoastStyle;
+    maxParticipants?: number;
     votingDurationHours: number;
     acceptanceExpiresAt: Date;
     seasonId: string | null;
@@ -85,6 +88,7 @@ export class BattleRepository {
       intensity: input.intensity,
       style: input.style,
       status: "pending_acceptance",
+      maxParticipants: input.maxParticipants ?? 2,
       votingDurationHours: input.votingDurationHours,
       acceptanceExpiresAt: input.acceptanceExpiresAt,
       seasonId: input.seasonId
@@ -155,6 +159,7 @@ export class BattleRepository {
   }
 
   async findAndClaimOpenRandomBattle(input: {
+    mode?: "1v1_random" | "roulette";
     viewerUserId: string;
     excludeChallengerIds: string[];
     now: Date;
@@ -170,7 +175,7 @@ export class BattleRepository {
 
     const updated = await BattleModel.findOneAndUpdate(
       {
-        mode: "1v1_random",
+        mode: input.mode ?? "1v1_random",
         status: "pending_acceptance",
         opponentId: null,
         challengerId: { $nin: excludedIds },
@@ -215,6 +220,23 @@ export class BattleRepository {
       { new: true }
     ).lean();
 
+    return updated
+      ? toBattleDTO(updated as BattleDocument & { createdAt?: Date })
+      : null;
+  }
+
+  async transitionGroupToSubmissions(battleId: string): Promise<BattleDTO | null> {
+    if (!mongoose.isValidObjectId(battleId)) return null;
+    await connectMongoose();
+    const updated = await BattleModel.findOneAndUpdate(
+      {
+        _id: new mongoose.Types.ObjectId(battleId),
+        mode: "group",
+        status: "pending_acceptance",
+      },
+      { $set: { status: "awaiting_submissions" } },
+      { new: true }
+    ).lean();
     return updated
       ? toBattleDTO(updated as BattleDocument & { createdAt?: Date })
       : null;
@@ -359,7 +381,9 @@ export class BattleRepository {
 
   async listBattles(input: {
     status: "all" | "pending_acceptance" | "awaiting_submissions" | "voting_open" | "finalized";
+    mode?: "all" | BattleMode;
     viewerUserId?: string | null;
+    participantBattleIds?: string[];
     scope: "public" | "mine";
     excludeBlockedIds?: string[];
     cursor?: string;
@@ -376,9 +400,21 @@ export class BattleRepository {
       .filter((id) => mongoose.isValidObjectId(id))
       .map((id) => new mongoose.Types.ObjectId(id));
 
+    if (input.mode && input.mode !== "all") {
+      query.mode = input.mode;
+    }
+
     if (input.scope === "mine" && input.viewerUserId && mongoose.isValidObjectId(input.viewerUserId)) {
       const uid = new mongoose.Types.ObjectId(input.viewerUserId);
-      query.$or = [{ challengerId: uid }, { opponentId: uid }];
+      const joinedIds = (input.participantBattleIds ?? [])
+        .filter((id) => mongoose.isValidObjectId(id))
+        .map((id) => new mongoose.Types.ObjectId(id));
+
+      query.$or = [
+        { challengerId: uid },
+        { opponentId: uid },
+        ...(joinedIds.length > 0 ? [{ _id: { $in: joinedIds } }] : []),
+      ];
       if (input.status !== "all") {
         query.status = input.status;
       } else {

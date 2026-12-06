@@ -8,6 +8,10 @@ import {
   type BattleRoastPromptInput,
 } from "@/lib/ai/prompts/battle-roast";
 import {
+  buildGroupBattleRoastPrompts,
+  type GroupBattleRoastPromptInput,
+} from "@/lib/ai/prompts/group-roast";
+import {
   buildTextRoastPrompts,
   type TextRoastPromptInput,
 } from "@/lib/ai/prompts/text-roast";
@@ -17,7 +21,9 @@ import {
 } from "@/lib/ai/prompts/vision-roast";
 import {
   aiBattleRoastPairSchema,
+  aiGroupBattleRoastsSchema,
   type AiBattleRoastPair,
+  type AiGroupBattleRoasts,
 } from "@/validators/battle";
 import { aiRoastBatchSchema, type AiRoastBatch } from "@/validators/roast";
 
@@ -56,6 +62,29 @@ const BATTLE_PAIR_JSON_SCHEMA = {
     opponentRoast: BATTLE_ROAST_SIDE_SCHEMA,
   },
   required: ["challengerRoast", "opponentRoast"],
+  additionalProperties: false,
+} as const;
+
+const GROUP_ROASTS_JSON_SCHEMA = {
+  type: "object",
+  properties: {
+    roasts: {
+      type: "array",
+      minItems: 2,
+      maxItems: 8,
+      items: {
+        type: "object",
+        properties: {
+          username: { type: "string" },
+          angle: { type: "string" },
+          content: { type: "string" },
+        },
+        required: ["username", "angle", "content"],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ["roasts"],
   additionalProperties: false,
 } as const;
 
@@ -495,6 +524,67 @@ export async function generateBattleRoastsFromOpenRouter(
 
   return {
     pair: result.data,
+    modelUsed: result.modelUsed,
+    latencyMs: result.latencyMs,
+    tokenUsage: result.tokenUsage,
+  };
+}
+
+/** Parse and safety-screen multi-player group battle roasts from model JSON output. */
+export function parseAiGroupBattleRoasts(
+  rawContent: string,
+  expectedCount?: number
+): AiGroupBattleRoasts {
+  const parsedJson = parseRawJsonObject(rawContent);
+  const validated = aiGroupBattleRoastsSchema.safeParse(parsedJson);
+  if (!validated.success) {
+    throw new AppError(
+      "AI_INVALID_OUTPUT",
+      "AI response did not match the required group battle structure.",
+      502
+    );
+  }
+
+  const roasts = expectedCount
+    ? validated.data.roasts.slice(0, expectedCount)
+    : validated.data.roasts;
+
+  return {
+    roasts: roasts.map((item) => ({
+      username: item.username.replace(/^@/, "").toLowerCase(),
+      angle: assertSafeText(item.angle, "ai_output").slice(0, 40) || "Group",
+      content: assertSafeText(item.content, "ai_output").slice(0, 360),
+    })),
+  };
+}
+
+/** Generate individualized battle roasts for 4–8 group participants via OpenRouter. */
+export async function generateGroupBattleRoastsFromOpenRouter(
+  input: GroupBattleRoastPromptInput
+): Promise<{
+  roasts: AiGroupBattleRoasts["roasts"];
+  modelUsed: string;
+  latencyMs: number;
+  tokenUsage: {
+    promptTokens: number;
+    completionTokens: number;
+    totalTokens: number;
+  };
+}> {
+  const { systemPrompt, userPrompt } = buildGroupBattleRoastPrompts(input);
+  const result = await executeOpenRouterStructuredCompletion({
+    modelKind: "text",
+    systemPrompt,
+    userContent: userPrompt,
+    schemaName: "group_battle_roasts",
+    jsonSchema: GROUP_ROASTS_JSON_SCHEMA,
+    maxTokens: 1100,
+    parseOutput: (raw) =>
+      parseAiGroupBattleRoasts(raw, input.participants.length),
+  });
+
+  return {
+    roasts: result.data.roasts,
     modelUsed: result.modelUsed,
     latencyMs: result.latencyMs,
     tokenUsage: result.tokenUsage,

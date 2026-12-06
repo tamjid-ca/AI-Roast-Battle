@@ -1,6 +1,9 @@
 import "server-only";
 import crypto from "node:crypto";
-import { generateBattleRoastsFromOpenRouter } from "@/lib/ai/openrouter";
+import {
+  generateBattleRoastsFromOpenRouter,
+  generateGroupBattleRoastsFromOpenRouter,
+} from "@/lib/ai/openrouter";
 import { AppError } from "@/lib/api-response";
 import { assertSafeText } from "@/lib/moderation";
 import { consumeRateLimit } from "@/lib/rate-limit";
@@ -139,7 +142,17 @@ function resolveParticipantRoastMaterial(input: {
   return assertSafeText(parts.join(" | ").slice(0, 360), "user_input");
 }
 
-/** Create a 1v1 friend challenge or random matchmaking battle. */
+const ROULETTE_SURPRISE_PROMPTS = [
+  "Roast Roulette: Chaotic Weekend Decisions",
+  "Roast Roulette: Unsolicited Main-Character Energy",
+  "Roast Roulette: Questionable Career & Side-Hustle Delusions",
+  "Roast Roulette: Group-Chat Menace Trial",
+  "Roast Roulette: Zero-Sleep Caffeine Survival Mode",
+] as const;
+
+const GROUP_MIN_PARTICIPANTS = 4;
+
+/** Create a 1v1 friend/random, Roast Roulette, or 4-8 player Group Roast battle. */
 export async function createBattle(
   challengerId: string,
   input: CreateBattleInput
@@ -151,12 +164,54 @@ export async function createBattle(
     windowSeconds: 3600,
   });
 
-  const safeTopic = assertSafeText(input.topicOrPrompt, "user_input");
+  const resolvedTopic =
+    input.topicOrPrompt ??
+    (input.mode === "roulette"
+      ? ROULETTE_SURPRISE_PROMPTS[
+          Math.floor(Math.random() * ROULETTE_SURPRISE_PROMPTS.length)
+        ]!
+      : input.mode === "group"
+        ? "Open Group Roast Circle"
+        : "Open 1v1 Roast Battle");
+
+  const safeTopic = assertSafeText(resolvedTopic, "user_input");
   const now = new Date();
   const acceptanceExpiresAt = new Date(
     now.getTime() + BATTLE_DEFAULTS.acceptanceExpiryHours * 3600_000
   );
   const season = await seasonRepository.getOrEnsureActiveSeason();
+
+  if (input.mode === "group") {
+    const maxParticipants = Math.min(
+      8,
+      Math.max(GROUP_MIN_PARTICIPANTS, input.maxParticipants ?? 4)
+    );
+    const inviteCode = crypto.randomBytes(4).toString("hex").toUpperCase();
+    const battle = await battleRepository.create({
+      mode: "group",
+      challengerId,
+      opponentId: null,
+      inviteCode,
+      topicOrPrompt: safeTopic,
+      style: input.style,
+      intensity: input.intensity,
+      maxParticipants,
+      votingDurationHours: input.votingDurationHours,
+      acceptanceExpiresAt,
+      seasonId: season.id,
+    });
+
+    await battleParticipantRepository.createParticipants([
+      {
+        battleId: battle.id,
+        userId: challengerId,
+        role: "participant",
+        inviteStatus: "accepted",
+      },
+    ]);
+
+    return enrichSingleBattle(battle, challengerId, { exposeInviteCode: true });
+  }
 
   if (input.mode === "1v1_friend") {
     if (input.opponentUsername) {
@@ -274,12 +329,14 @@ export async function createBattle(
     return enrichSingleBattle(battle, challengerId, { exposeInviteCode: true });
   }
 
-  // Random matchmaking path: claim an open random lobby if available, else match eligible user or open queue.
+  // Random / Roulette matchmaking path: claim open queue lobby, else invite eligible random opponent or open queue.
+  const matchMode = input.mode === "roulette" ? "roulette" : "1v1_random";
   const blockedIds = await moderationRepository.getMutualBlockedUserIds(
     challengerId
   );
 
   const claimedOpen = await battleRepository.findAndClaimOpenRandomBattle({
+    mode: matchMode,
     viewerUserId: challengerId,
     excludeChallengerIds: blockedIds,
     now,
@@ -299,7 +356,7 @@ export async function createBattle(
   });
 
   const battle = await battleRepository.create({
-    mode: "1v1_random",
+    mode: matchMode,
     challengerId,
     opponentId: eligibleOpponent ? eligibleOpponent.userId : null,
     topicOrPrompt: safeTopic,
@@ -382,10 +439,130 @@ export async function respondToBattle(
     );
   }
 
+  if (battle.mode === "group") {
+    const existingParticipants = await battleParticipantRepository.findByBattleId(
+      battle.id
+    );
+    const accepted = existingParticipants.filter(
+      (p) => p.inviteStatus === "accepted"
+    );
+
+    if (input.action === "start") {
+      if (battle.challengerId !== userId) {
+        throw new AppError(
+          "FORBIDDEN",
+          "Only the group battle host can launch submissions early",
+          403
+        );
+      }
+      if (accepted.length < GROUP_MIN_PARTICIPANTS) {
+        throw new AppError(
+          "NOT_ENOUGH_PARTICIPANTS",
+          `Group battles require at least ${GROUP_MIN_PARTICIPANTS} accepted contenders before starting`,
+          400
+        );
+      }
+      const started = await battleRepository.transitionGroupToSubmissions(
+        battle.id
+      );
+      if (!started) {
+        throw new AppError(
+          "INVALID_BATTLE_STATE",
+          "Group lobby state changed before starting",
+          409
+        );
+      }
+      return enrichSingleBattle(started, userId);
+    }
+
+    if (input.action === "decline") {
+      throw new AppError(
+        "FORBIDDEN",
+        "Group lobbies do not support declining open seats",
+        403
+      );
+    }
+
+    if (accepted.some((p) => p.userId === userId)) {
+      return enrichSingleBattle(battle, userId);
+    }
+
+    if (accepted.length >= battle.maxParticipants) {
+      throw new AppError(
+        "BATTLE_FULL",
+        "This group roast lobby is already full",
+        409
+      );
+    }
+
+    for (const member of accepted) {
+      const blocked = await moderationRepository.isBlockedPair(
+        userId,
+        member.userId
+      );
+      if (blocked) {
+        throw new AppError(
+          "BLOCKED_INTERACTION",
+          "Cannot join a group lobby involving a blocked user",
+          403
+        );
+      }
+    }
+
+    await battleParticipantRepository.ensureAcceptedParticipant({
+      battleId: battle.id,
+      userId,
+      role: "participant",
+    });
+
+    const refreshed = await battleParticipantRepository.findByBattleId(
+      battle.id
+    );
+    const acceptedCount = refreshed.filter(
+      (p) => p.inviteStatus === "accepted"
+    ).length;
+
+    if (acceptedCount > battle.maxParticipants) {
+      await battleParticipantRepository.deleteParticipant(battle.id, userId);
+      throw new AppError(
+        "BATTLE_FULL",
+        "This group roast lobby just filled up",
+        409
+      );
+    }
+
+    let latestBattle = battle;
+    if (acceptedCount >= battle.maxParticipants) {
+      latestBattle =
+        (await battleRepository.transitionGroupToSubmissions(battle.id)) ??
+        battle;
+    }
+
+    await dispatchNotificationSafely({
+      recipientId: battle.challengerId,
+      actorId: userId,
+      type: "battle_accepted",
+      entityType: "battle",
+      entityId: battle.id,
+      message: `A contender joined your group battle (${acceptedCount}/${battle.maxParticipants}).`,
+      linkUrl: `/battles/${battle.id}`,
+    });
+
+    return enrichSingleBattle(latestBattle, userId);
+  }
+
   if (battle.challengerId === userId) {
     throw new AppError(
       "CANNOT_RESPOND_OWN",
       "Challengers cannot respond to their own invitation",
+      400
+    );
+  }
+
+  if (input.action === "start") {
+    throw new AppError(
+      "INVALID_ACTION",
+      "Early start is only valid for group battle lobbies",
       400
     );
   }
@@ -573,69 +750,135 @@ export async function submitBattleBio(
   const participants = await battleParticipantRepository.findByBattleId(
     battle.id
   );
-  const challenger = participants.find(
-    (p) => p.role === "challenger" && p.inviteStatus === "accepted"
-  );
-  const opponent = participants.find(
-    (p) => p.role === "opponent" && p.inviteStatus === "accepted"
+  const acceptedParticipants = participants.filter(
+    (p) => p.inviteStatus === "accepted"
   );
 
-  if (
-    !challenger ||
-    !opponent ||
-    !challenger.hasSubmitted ||
-    !opponent.hasSubmitted
-  ) {
-    return enrichSingleBattle(battle, userId);
-  }
+  if (battle.mode === "group") {
+    if (
+      acceptedParticipants.length < GROUP_MIN_PARTICIPANTS ||
+      acceptedParticipants.some((p) => !p.hasSubmitted)
+    ) {
+      return enrichSingleBattle(battle, userId);
+    }
 
-  const [challengerProfile, opponentProfile] = await Promise.all([
-    profileRepository.findByUserId(challenger.userId),
-    profileRepository.findByUserId(opponent.userId),
-  ]);
+    const profilesMap = new Map(
+      await Promise.all(
+        acceptedParticipants.map(async (p) => [
+          p.userId,
+          await profileRepository.findByUserId(p.userId),
+        ] as const)
+      )
+    );
 
-  const generated = await generateBattleRoastsFromOpenRouter({
-    topicOrPrompt: battle.topicOrPrompt,
-    style: battle.style,
-    intensity: battle.intensity,
-    challenger: {
-      displayName: challengerProfile?.displayName ?? "Challenger",
-      username: challengerProfile?.username ?? "challenger",
-      roastMaterial: resolveParticipantRoastMaterial({
-        submittedBio: challenger.submittedBio,
-        useProfileInfo: challenger.useProfileInfo,
-        profileBio: challengerProfile?.bio ?? "",
+    const fighterInputs = acceptedParticipants.map((p, idx) => {
+      const prof = profilesMap.get(p.userId);
+      const displayName = prof?.displayName ?? `Fighter ${idx + 1}`;
+      const username = prof?.username ?? `fighter_${idx + 1}`;
+      return {
+        userId: p.userId,
+        username,
+        displayName,
+        roastMaterial: resolveParticipantRoastMaterial({
+          submittedBio: p.submittedBio,
+          useProfileInfo: p.useProfileInfo,
+          profileBio: prof?.bio ?? "",
+          displayName,
+          username,
+        }),
+      };
+    });
+
+    const generated = await generateGroupBattleRoastsFromOpenRouter({
+      topicOrPrompt: battle.topicOrPrompt,
+      style: battle.style,
+      intensity: battle.intensity,
+      participants: fighterInputs.map((f) => ({
+        username: f.username,
+        displayName: f.displayName,
+        roastMaterial: f.roastMaterial,
+      })),
+    });
+
+    const byUsername = new Map(
+      generated.roasts.map((item) => [item.username.toLowerCase(), item])
+    );
+
+    await Promise.all(
+      fighterInputs.map((fighter, idx) => {
+        const matched =
+          byUsername.get(fighter.username.toLowerCase()) ??
+          generated.roasts[idx] ??
+          generated.roasts[0]!;
+        return battleParticipantRepository.saveGeneratedRoast({
+          battleId: battle.id,
+          userId: fighter.userId,
+          roastAngle: matched.angle,
+          roastContent: matched.content,
+        });
+      })
+    );
+  } else {
+    const challenger = acceptedParticipants.find((p) => p.role === "challenger");
+    const opponent = acceptedParticipants.find((p) => p.role === "opponent");
+
+    if (
+      !challenger ||
+      !opponent ||
+      !challenger.hasSubmitted ||
+      !opponent.hasSubmitted
+    ) {
+      return enrichSingleBattle(battle, userId);
+    }
+
+    const [challengerProfile, opponentProfile] = await Promise.all([
+      profileRepository.findByUserId(challenger.userId),
+      profileRepository.findByUserId(opponent.userId),
+    ]);
+
+    const generated = await generateBattleRoastsFromOpenRouter({
+      topicOrPrompt: battle.topicOrPrompt,
+      style: battle.style,
+      intensity: battle.intensity,
+      challenger: {
         displayName: challengerProfile?.displayName ?? "Challenger",
         username: challengerProfile?.username ?? "challenger",
-      }),
-    },
-    opponent: {
-      displayName: opponentProfile?.displayName ?? "Opponent",
-      username: opponentProfile?.username ?? "opponent",
-      roastMaterial: resolveParticipantRoastMaterial({
-        submittedBio: opponent.submittedBio,
-        useProfileInfo: opponent.useProfileInfo,
-        profileBio: opponentProfile?.bio ?? "",
+        roastMaterial: resolveParticipantRoastMaterial({
+          submittedBio: challenger.submittedBio,
+          useProfileInfo: challenger.useProfileInfo,
+          profileBio: challengerProfile?.bio ?? "",
+          displayName: challengerProfile?.displayName ?? "Challenger",
+          username: challengerProfile?.username ?? "challenger",
+        }),
+      },
+      opponent: {
         displayName: opponentProfile?.displayName ?? "Opponent",
         username: opponentProfile?.username ?? "opponent",
-      }),
-    },
-  });
+        roastMaterial: resolveParticipantRoastMaterial({
+          submittedBio: opponent.submittedBio,
+          useProfileInfo: opponent.useProfileInfo,
+          profileBio: opponentProfile?.bio ?? "",
+          displayName: opponentProfile?.displayName ?? "Opponent",
+          username: opponentProfile?.username ?? "opponent",
+        }),
+      },
+    });
 
-  await Promise.all([
-    battleParticipantRepository.saveGeneratedRoast({
-      battleId: battle.id,
-      userId: challenger.userId,
-      roastAngle: generated.pair.challengerRoast.angle,
-      roastContent: generated.pair.challengerRoast.content,
-    }),
-    battleParticipantRepository.saveGeneratedRoast({
-      battleId: battle.id,
-      userId: opponent.userId,
-      roastAngle: generated.pair.opponentRoast.angle,
-      roastContent: generated.pair.opponentRoast.content,
-    }),
-  ]);
+    await Promise.all([
+      battleParticipantRepository.saveGeneratedRoast({
+        battleId: battle.id,
+        userId: challenger.userId,
+        roastAngle: generated.pair.challengerRoast.angle,
+        roastContent: generated.pair.challengerRoast.content,
+      }),
+      battleParticipantRepository.saveGeneratedRoast({
+        battleId: battle.id,
+        userId: opponent.userId,
+        roastAngle: generated.pair.opponentRoast.angle,
+        roastContent: generated.pair.opponentRoast.content,
+      }),
+    ]);
+  }
 
   const votingStartsAt = new Date();
   const votingEndsAt = new Date(
@@ -721,28 +964,36 @@ export async function finalizeBattle(
 
   let winnerUserId: string | null = null;
   let isDraw = false;
+  const drawParticipantIds = new Set<string>();
 
   if (acceptedParticipants.length >= 2) {
     const sorted = [...acceptedParticipants].sort(
       (a, b) => b.battleVoteScore - a.battleVoteScore
     );
-    const first = sorted[0]!;
-    const second = sorted[1]!;
+    const topScore = sorted[0]!.battleVoteScore;
+    const topTied = sorted.filter((p) => p.battleVoteScore === topScore);
 
-    if (first.battleVoteScore === second.battleVoteScore) {
-      isDraw = true;
+    if (topTied.length === 1) {
+      winnerUserId = topTied[0]!.userId;
     } else {
-      winnerUserId = first.userId;
+      isDraw = true;
+      for (const p of topTied) {
+        drawParticipantIds.add(p.userId);
+      }
     }
   } else {
     isDraw = true;
+    for (const p of acceptedParticipants) {
+      drawParticipantIds.add(p.userId);
+    }
   }
 
   for (const participant of acceptedParticipants) {
     const isParticipantWinner =
       !isDraw && winnerUserId !== null && participant.userId === winnerUserId;
+    const isParticipantDraw = isDraw && drawParticipantIds.has(participant.userId);
 
-    if (isDraw) {
+    if (isParticipantDraw) {
       const ledger = await pointLedgerRepository.recordEntry({
         userId: participant.userId,
         seasonId: season.id,
@@ -975,13 +1226,19 @@ export async function listBattles(
     );
   }
 
-  const excludeBlockedIds =
-    await moderationRepository.getMutualBlockedUserIds(viewerUserId);
+  const [excludeBlockedIds, participantBattleIds] = await Promise.all([
+    moderationRepository.getMutualBlockedUserIds(viewerUserId),
+    query.scope === "mine" && viewerUserId
+      ? battleParticipantRepository.findJoinedBattleIds(viewerUserId)
+      : Promise.resolve([]),
+  ]);
 
   const page = await battleRepository.listBattles({
     status: query.status,
+    mode: query.mode,
     scope: query.scope,
     viewerUserId,
+    participantBattleIds,
     excludeBlockedIds,
     cursor: query.cursor,
     limit: query.limit,

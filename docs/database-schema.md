@@ -83,7 +83,7 @@
 
 ### 3.6 `battles` & `battle_participants`
 - **`battles`:**
-  - Fields: `mode` (`'1v1_friend' | '1v1_random' | 'roulette' | 'group'`), `challengerId`, `opponentId?`, `inviteCode?`, `topicOrPrompt`, `intensity`, `style`, `status` (`'pending_acceptance' | 'awaiting_submissions' | 'voting_open' | 'finalizing' | 'finalized' | 'declined' | 'cancelled' | 'expired'`), `votingDurationHours` (default `24`), `acceptanceExpiresAt`, `votingStartsAt?`, `votingEndsAt?`, `finalizedAt?`, `finalizationStartedAt?`, `winnerUserId?`, `isDraw`, `totalVotes`, `commentCount`, `seasonId?`.
+  - Fields: `mode` (`'1v1_friend' | '1v1_random' | 'roulette' | 'group'`), `challengerId`, `opponentId?`, `inviteCode?`, `topicOrPrompt`, `intensity`, `style`, `status` (`'pending_acceptance' | 'awaiting_submissions' | 'voting_open' | 'finalizing' | 'finalized' | 'declined' | 'cancelled' | 'expired'`), `maxParticipants` (`2` for 1v1/roulette, `4..8` for group), `votingDurationHours` (default `24`), `acceptanceExpiresAt`, `votingStartsAt?`, `votingEndsAt?`, `finalizedAt?`, `finalizationStartedAt?`, `winnerUserId?`, `isDraw`, `totalVotes`, `commentCount`, `seasonId?`.
   - Indexes: `{ status: 1, votingEndsAt: 1 }`, `{ status: 1, createdAt: -1 }`, `{ challengerId: 1, createdAt: -1 }`, `{ opponentId: 1, status: 1 }`, `{ inviteCode: 1 }` (sparse unique).
 - **`battle_participants`:**
   - Fields: `battleId`, `userId`, `role` (`'challenger' | 'opponent' | 'participant'`), `inviteStatus` (`'pending' | 'accepted' | 'declined'`), `submittedBio?`, `useProfileInfo`, `roastId?`, `roastContent?`, `voteCounts: { fire, mid, trash }`, `battleVoteScore`, `pointsAwarded`, `result` (`'pending' | 'win' | 'loss' | 'draw'`).

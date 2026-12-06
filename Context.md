@@ -21,8 +21,8 @@
 
 ## Current project status
 
-- **Current Phase:** Phase 8 — Social Features (**Complete**)
-- **Overall Completion:** ~88% (Phases 0–8 complete: docs/skills, dark UI system, MongoDB/Auth.js/profiles/avatars, OpenRouter AI Roast Generator, Public Arena/comments/moderation, Fire/Mid/Trash voting + leaderboards, 1v1 Roast Battles, Cloudinary Selfie Upload + OpenRouter Vision Roasting, and full Social Features).
+- **Current Phase:** Phase 9 — Advanced & Future-Vision Experiences (**Complete**)
+- **Overall Completion:** ~94% (Phases 0–9 complete: full social roast & battle platform including Roast Roulette, 4–8 participant Group Roast lobbies, offline PNG Shareable Roast & Battle Cards, and visibility-aware live voting updates).
 
 ---
 
@@ -41,25 +41,27 @@
 - Verified `OPENROUTER_VISION_MODEL`, created multimodal selfie prompts + Cloudinary selfie upload/delete lifecycle, consent/retention controls, and Selfie Vision tab in `/generate`.
 
 ### Phase 8
-- Created `Follow` (`follows`: unique `{ followerId, followingId }`, `{ followingId, createdAt }`, `{ followerId, createdAt }`), `SavedRoast` (`saved_roasts`: unique `{ userId, roastId }`, `{ userId, createdAt }`), and `Notification` (`notifications`: `{ recipientId, isRead, createdAt }`, `{ recipientId, createdAt }`) models and indexes plus `src/validators/social.ts`.
-- Implemented `FollowRepository`, `SavedRoastRepository`, `NotificationRepository`, and extended `RoastRepository` (`createRevengeRoast`, `findByIds`, `adjustSaveCount` floored `>= 0`, `findOrPickRoastOfTheDay`), `RoastRequestRepository` (`markLossAccepted`, `markRevengePosted`), and `BattleRepository` (`incrementCommentCount`).
-- Built `follow.service.ts`, `saved-roast.service.ts`, `notification.service.ts`, unlocked `followers_only` profiles for active followers + hydrated social counts in `profile.service.ts`, added Hot Seat `respondToArenaRequestOutcome` (`accept_loss` / `revenge_roast`), `getDailyRoastOfTheDay`, and `viewerSaved` hydration in `arena.service.ts`, added `listCommentsForBattle` / `addCommentToBattle` in `comment.service.ts`, and wired non-blocking notifications across follows, roast/battle comments, arena roasts, revenge roasts, and 1v1 battle lifecycle events.
-- Added API routes: `POST/DELETE /api/users/[id]/follow`, `GET /api/users/[id]/followers`, `GET /api/users/[id]/following`, `POST/DELETE /api/roasts/[id]/save`, `GET /api/roasts/saved`, `POST /api/arena/requests/[id]/revenge`, `GET /api/arena/roast-of-the-day`, `GET/POST /api/battles/[id]/comments`, and `GET/PATCH /api/notifications`.
-- Built/updated UI components & pages: `SaveRoastButton`, `FollowActions` (follow toggle + paginated follower/following modal), `HotSeatRevengePanel`, `DailyRoastSpotlight`, Battle Comments thread inside `BattleDetailView`, `SavedRoastsBoard` (`/saved`), `NotificationsBoard` (`/notifications`), and unread alert badge in `session-slots.tsx`.
-- Added Vitest unit & MongoMemoryServer integration tests (`tests/unit/social-features.test.ts`, `tests/integration/social-features-db.test.ts`).
+- Follow/unfollow social graph, `followers_only` profile unlock, Saved/Bookmarked Roasts, Hot Seat accept-loss & Revenge Roasts, Battle Comments, Notifications, and Daily Roast of the Day.
+
+### Phase 9
+- Extended `BattleModel` (`maxParticipants: 2..8`), `src/validators/battle.ts` (`roulette` & `group` creation, `start` action, mode filter `battleListQuerySchema`, `aiGroupBattleRoastsSchema`), `BattleRepository` (`transitionGroupToSubmissions`, `mode` filter, joined group battle lookup in `"mine"`), and `BattleParticipantRepository` (`deleteParticipant` rollback guard, `findJoinedBattleIds`).
+- Created multi-player prompt builder `src/lib/ai/prompts/group-roast.ts` and exported `parseAiGroupBattleRoasts` + `generateGroupBattleRoastsFromOpenRouter` in `src/lib/ai/openrouter.ts`.
+- Extended `src/services/battle.service.ts` for Roast Roulette rapid matching (`mode: "roulette"`), 4–8 player Group Roast capacity joining & host early-start (`acceptedCount >= 4`), synchronized group AI roast generation, and tie-safe multi-player `finalizeBattle`.
+- Created [shareable-card-dialog.tsx](file:///Users/mdshahadathossain/Documents/AI%20Roast%20Battle%20/AI-Roast-Battle/src/components/features/social/shareable-card-dialog.tsx) (`1200x675` dark-mode PNG exporter + post/link copy) wired into `/roasts/[id]` (`RoastDetailView`) and `/battles/[id]` (`BattleDetailView`).
+- Updated `BattlesHub` (`/battles`) with one-click **Roast Roulette** spin, 4-mode creation modal (including 4–8 seat selector), and Roulette/Group tabs, plus updated `BattleDetailView` (`/battles/[id]`) with visibility-aware 10s **Live Voting** auto-polling, Group Join/Start actions, and dynamic 2–8 contender grids.
+- Added Vitest tests (`tests/unit/phase9-experiences.test.ts`, `tests/integration/phase9-battles-db.test.ts`).
 
 ---
 
 ## Current work
 
-- Phase 8 verified cleanly across `typecheck`, `eslint`, Vitest unit + MongoMemoryServer integration tests, and Next.js production build. Ready for Phase 9 upon user confirmation.
+- Phase 9 verified cleanly across `typecheck`, `eslint`, and full Vitest unit + MongoMemoryServer suite (**16/16 files, 50/50 tests passed**); Next.js production build verified cleanly across all routes. Ready for **Phase 10 — Production Readiness & Polish** upon user confirmation.
 
 ---
 
 ## Pending work
 
-- **Phase 9:** Advanced & Future-Vision Experiences (Roast Roulette matching queue/session flow, Group Roast battles with 4–8 participants cleanly modeled via `Battle` + `BattleParticipant`, Shareable Roast & Battle Card export/render experience, and live-voting polling/status refresh).
-- **Phase 10:** Production Readiness & Polish (structured health check, SEO metadata/OG, Playwright E2E smoke tests, final security & accessibility audit, deployment verification).
+- **Phase 10:** Production Readiness & Polish (database/API health check endpoint `/api/health`, SEO/metadata/robots/sitemap hygiene, Playwright E2E smoke suite covering core flows, end-to-end security/error-handling audit, and final production deployment verification).
 
 ---
 
@@ -68,10 +70,11 @@
 1. **Write Unique Vote First, Mutate Counters Second:** `castVote` inserts `Vote` protected by unique index `{ voterId, targetType, targetId }` before incrementing `Roast` / `BattleParticipant` counters or recording `PointLedger`, preventing double-awards under concurrent POSTs without multi-document transactions.
 2. **Atomic Zero-Floor Points Pipeline:** `ProfileRepository.applyPointsDelta` and `RoastRepository.adjustSaveCount` use MongoDB pipeline updates (`$max: [0, ...]`) so counters never dip below `0`.
 3. **Seasonal Rankings Derived from `PointLedger`:** Active seasonal leaderboards aggregate `point_ledger` grouped by `(seasonId, userId)` joined with active `users` and `profiles`; completed seasons read archived `leaderboard_snapshots` when available.
-4. **Atomic Conditional Battle Finalization (`voting_open -> finalizing -> finalized`):** `finalizeBattle` claims an exclusive `BattleModel` lock (with 60s stale recovery), inserts idempotent `PointLedger` records (`battle_finalize:<battleId>:<userId>` & `battle_streak:<battleId>:<userId>`), updates win/loss/draw stats/streaks/badges atomically, and resolves concurrent callers safely.
-5. **Conditional Dual-Submit AI Trigger:** `submitBattleBio` records participant bios first, generates paired AI roasts only when both accepted fighters have `hasSubmitted: true`, stores each side's roast where `roastContent: null`, and transitions `awaiting_submissions -> voting_open` conditionally.
+4. **Atomic Conditional Battle Finalization (`voting_open -> finalizing -> finalized`):** `finalizeBattle` claims an exclusive `BattleModel` lock (with 60s stale recovery), inserts idempotent `PointLedger` records (`battle_finalize:<battleId>:<userId>` & `battle_streak:<battleId>:<userId>`), updates win/loss/draw stats/streaks/badges atomically, and resolves concurrent callers safely across 1v1, Roulette, and Group battles.
+5. **Conditional Dual-Submit / Group AI Trigger:** `submitBattleBio` waits for all accepted contenders (`2` for 1v1/Roulette, `4..8` for Group), generates personalized roasts where `roastContent: null`, and transitions `awaiting_submissions -> voting_open` conditionally.
 6. **Consent-First Vision Roasting & Ownership-Scoped Cloudinary Deletion:** Every selfie generation requires server-verified asset prefix ownership (`ai-roast-battle/selfies/<userId>/`), explicit `consentConfirmed: true`, immediate `destroyCloudinaryAsset` when `retainImage === false`, and `DELETE /api/uploads/[publicId]` prefix validation that also clears database `mediaAsset` references.
 7. **Idempotent Social Edges & Non-Blocking Alert Dispatch:** Duplicate follows (`follows`) and bookmarks (`saved_roasts`) resolve cleanly via `E11000` handling without double-counting `saveCount` or spamming duplicate notifications; notifications enforce mutual block checks and `actorId !== recipientId` inside `dispatchNotificationSafely`.
+8. **Offline Canvas PNG Share Cards & Visibility-Aware Polling:** Shareable cards render locally on `<canvas>` (`1200x675`) with zero external CORS issues; live voting polls every `10s` only while `document.visibilityState === "visible"` without introducing Redis or WebSockets during MVP.
 
 ---
 
@@ -99,15 +102,13 @@
 
 ## Files changed
 
-### Phase 8 Added / Updated
-- Updated `Context.md`, `README.md`, `docs/api.md`
-- Created `src/models/{follow,saved-roast,notification}.model.ts` and `src/validators/social.ts`
-- Created `src/repositories/{follow,saved-roast,notification}.repository.ts`; updated `src/repositories/{roast,roast-request,battle}.repository.ts`
-- Created `src/services/{follow,saved-roast,notification}.service.ts`; updated `src/services/{profile,arena,comment,battle}.service.ts`
-- Created API routes: `src/app/api/users/[id]/{follow,followers,following}/route.ts`, `src/app/api/roasts/{[id]/save,saved}/route.ts`, `src/app/api/arena/{requests/[id]/revenge,roast-of-the-day}/route.ts`, `src/app/api/battles/[id]/comments/route.ts`, `src/app/api/notifications/route.ts`
-- Created UI components: `src/components/features/roasts/save-roast-button.tsx`, `src/components/features/profile/follow-actions.tsx`, `src/components/features/arena/{hot-seat-revenge-panel,daily-roast-spotlight}.tsx`, `src/components/features/social/{saved-roasts-board,notifications-board}.tsx`
-- Updated UI pages & components: `src/app/(app)/{saved,notifications,arena,arena/requests/[id],battles/[id],profile,u/[username]}/page.tsx`, `src/components/features/{profile/profile-view,arena/arena-board,arena/roast-detail-view,battles/battle-detail-view}.tsx`, `src/components/layout/session-slots.tsx`
-- Created `tests/unit/social-features.test.ts` and `tests/integration/social-features-db.test.ts`.
+### Phase 9 Added / Updated
+- Updated `Context.md`, `README.md`, `docs/database-schema.md`
+- Updated `src/models/battle.model.ts` (`maxParticipants`), `src/validators/battle.ts` (`roulette` & `group`, `start`, mode query filter, `aiGroupBattleRoastsSchema`)
+- Created `src/lib/ai/prompts/group-roast.ts`; updated `src/lib/ai/openrouter.ts` (`parseAiGroupBattleRoasts`, `generateGroupBattleRoastsFromOpenRouter`)
+- Updated `src/repositories/{battle,battle-participant}.repository.ts`, `src/services/battle.service.ts`, `src/app/api/battles/route.ts`, `src/app/(app)/battles/page.tsx`
+- Created `src/components/features/social/shareable-card-dialog.tsx`; updated `src/components/features/arena/roast-detail-view.tsx` and `src/components/features/battles/{battles-hub,battle-detail-view}.tsx`
+- Created `tests/unit/phase9-experiences.test.ts` and `tests/integration/phase9-battles-db.test.ts`.
 
 ---
 
@@ -115,25 +116,24 @@
 
 - `npm run typecheck` (`tsc --noEmit`): **Passed** (0 errors).
 - `npm run lint` (`eslint`): **Passed** (0 errors, 0 warnings).
-- `npm test` (`vitest run`, run outside sandbox for `mongodb-memory-server`): **Passed** — **14 test files, 45/45 tests passed** (`24` unit tests, `21` MongoDB integration tests including follow/unfollow, `followers_only` unlock, saved roast bookmark deduplication + `saveCount`, OP accept-loss & Revenge Roast, Battle Comments, Daily Roast of the Day selection, and unread notification tracking).
-- `npm run build` (`next build`, run outside sandbox): **Passed** — 37 route entries compiled cleanly (`Proxy` active).
+- `npm test` (`vitest run`, run outside sandbox for `mongodb-memory-server`): **Passed** — **16 test files, 50/50 tests passed** (`26` unit tests, `24` MongoDB integration tests covering Roast Roulette auto-pairing, 4–8 participant Group Roast capacity locking, blocked-user join prevention, host early-start at 4+, group AI roast generation, self-vote locking, and tie-safe multi-player finalization).
+- `npm run build` (`next build`, run outside sandbox): **Passed** — 37 static/partial-prerender/dynamic route entries compiled cleanly (`Proxy` active).
 
 ---
 
 ## User feedback and decisions
 
-- User issued `Continue from Context.md` after Phase 7 completion.
+- User issued `Continue from Context.md` after Phase 8 completion.
 
 ---
 
 ## Next exact steps
 
-1. **Begin Phase 9 — Advanced & Future-Vision Experiences:**
-   - Implement **Roast Roulette** (quick-draw surprise matchup pairing & AI rapid roast flow using `Battle.mode = "roulette"`).
-   - Implement **Group Roast Battles** (4–8 participant lobbies reusing `Battle.mode = "group"` and `BattleParticipant` + ranked multi-way community voting and proportional/podium point distribution).
-   - Build **Shareable Roast & Battle Cards** (clean dark-mode canvas/SVG card exporter or downloadable/copyable rich share card component on `/roasts/[id]` & `/battles/[id]`).
-   - Add **Live Voting refresh** (lightweight polling/visibility-aware auto-refresh on active `voting_open` battle rooms).
-   - Write unit & MongoMemoryServer integration tests and verify `typecheck`, `lint`, `test`, and `build`.
+1. **Begin Phase 10 — Production Readiness & Polish:**
+   - Add `/api/health` endpoint checking MongoDB ping connectivity, server env readiness, and AI/Cloudinary config status without leaking secrets.
+   - Audit and enhance `src/app/robots.ts`, `src/app/sitemap.ts`, root metadata/OpenGraph tags, and loading/error boundaries (`error.tsx` / `not-found.tsx`).
+   - Add Playwright E2E smoke test suite covering public routes, auth forms, dark-only visual direction (`html.dark`, no theme toggle), and API health contract.
+   - Perform final codebase security, rate-limit, accessibility, and build verification sweep (`typecheck`, `lint`, `test`, `playwright`, `build`).
 
 ---
 
@@ -141,6 +141,6 @@
 
 When the user says **"Continue from Context.md"**:
 1. Read `Context.md` completely and run `git status -s && git log -n 5 --oneline`.
-2. Read `.agents/skills/project-context-management/SKILL.md`, `.agents/skills/mongodb-architecture/SKILL.md`, `.agents/skills/roast-prompt-engineering/SKILL.md`, `.agents/skills/dark-ui-design-system/SKILL.md`, and `.agents/skills/testing-and-quality-assurance/SKILL.md`.
-3. Inspect `src/models/{battle,battle-participant}.model.ts`, `src/services/battle.service.ts`, and `src/components/features/battles/battle-detail-view.tsx` before expanding `Battle` modes (`roulette`, `group`) and shareable battle cards.
-4. Execute **Phase 9 — Advanced & Future-Vision Experiences** starting at step 1 of **Next exact steps**, then verify, update `Context.md`, and stop for review.
+2. Read `.agents/skills/project-context-management/SKILL.md`, `.agents/skills/application-security-moderation/SKILL.md`, `.agents/skills/nextjs-fullstack-development/SKILL.md`, and `.agents/skills/testing-and-quality-assurance/SKILL.md`.
+3. Inspect `package.json`, `next.config.ts`, `src/app/layout.tsx`, and existing error/not-found routes before implementing Phase 10 production checks and Playwright E2E verification.
+4. Execute **Phase 10 — Production Readiness & Polish**, then verify, finalize `Context.md`, commit & push, and deliver final release readiness summary.
