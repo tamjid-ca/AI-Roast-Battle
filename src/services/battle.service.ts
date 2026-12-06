@@ -29,6 +29,7 @@ import {
   voteRepository,
   type ViewerBattleVote,
 } from "@/repositories/vote.repository";
+import { dispatchNotificationSafely } from "@/services/notification.service";
 import type {
   BattleListQuery,
   CreateBattleInput,
@@ -234,6 +235,16 @@ export async function createBattle(
         },
       ]);
 
+      await dispatchNotificationSafely({
+        recipientId: opponent.userId,
+        actorId: challengerId,
+        type: "battle_invite",
+        entityType: "battle",
+        entityId: battle.id,
+        message: "You were challenged to a 1v1 Roast Battle!",
+        linkUrl: `/battles/${battle.id}`,
+      });
+
       return enrichSingleBattle(battle, challengerId);
     }
 
@@ -323,6 +334,19 @@ export async function createBattle(
   }
 
   await battleParticipantRepository.createParticipants(participantSeed);
+
+  if (eligibleOpponent) {
+    await dispatchNotificationSafely({
+      recipientId: eligibleOpponent.userId,
+      actorId: challengerId,
+      type: "battle_invite",
+      entityType: "battle",
+      entityId: battle.id,
+      message: "You matched into a random 1v1 Roast Battle invite!",
+      linkUrl: `/battles/${battle.id}`,
+    });
+  }
+
   return enrichSingleBattle(battle, challengerId);
 }
 
@@ -422,6 +446,16 @@ export async function respondToBattle(
       role: "opponent",
     });
 
+    await dispatchNotificationSafely({
+      recipientId: claimed.challengerId,
+      actorId: userId,
+      type: "battle_accepted",
+      entityType: "battle",
+      entityId: claimed.id,
+      message: "Your 1v1 battle invite was accepted! Submit your bio.",
+      linkUrl: `/battles/${claimed.id}`,
+    });
+
     return enrichSingleBattle(claimed, userId);
   }
 
@@ -469,6 +503,18 @@ export async function respondToBattle(
     userId,
     inviteStatus: input.action === "accept" ? "accepted" : "declined",
   });
+
+  if (input.action === "accept") {
+    await dispatchNotificationSafely({
+      recipientId: updated.challengerId,
+      actorId: userId,
+      type: "battle_accepted",
+      entityType: "battle",
+      entityId: updated.id,
+      message: "Your 1v1 battle challenge was accepted! Submit your bio.",
+      linkUrl: `/battles/${updated.id}`,
+    });
+  }
 
   return enrichSingleBattle(updated, userId);
 }
@@ -818,6 +864,23 @@ export async function finalizeBattle(
     })) ??
     (await battleRepository.findById(locked.id)) ??
     locked;
+
+  await Promise.all(
+    acceptedParticipants.map((participant) =>
+      dispatchNotificationSafely({
+        recipientId: participant.userId,
+        type: "battle_finalized",
+        entityType: "battle",
+        entityId: completed.id,
+        message: isDraw
+          ? "Your 1v1 Roast Battle ended in a Draw (+20 pts)."
+          : participant.userId === winnerUserId
+            ? "Victory! Your 1v1 Roast Battle was finalized — check your points & rank!"
+            : "Your 1v1 Roast Battle finished — check the final vote tally!",
+        linkUrl: `/battles/${completed.id}`,
+      })
+    )
+  );
 
   return enrichSingleBattle(completed, viewerUserId);
 }

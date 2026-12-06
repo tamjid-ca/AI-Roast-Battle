@@ -264,6 +264,58 @@ export class RoastRepository {
     return toRoastDTO(created.toObject() as RoastDocument & { createdAt?: Date });
   }
 
+  async createRevengeRoast(input: {
+    authorId: string;
+    subjectUserId: string | null;
+    arenaRequestId: string;
+    parentRoastId: string | null;
+    content: string;
+    style: RoastStyle;
+  }): Promise<RoastDTO> {
+    await connectMongoose();
+    const created = await RoastModel.create({
+      authorId: new mongoose.Types.ObjectId(input.authorId),
+      subjectUserId: input.subjectUserId
+        ? new mongoose.Types.ObjectId(input.subjectUserId)
+        : null,
+      arenaRequestId: new mongoose.Types.ObjectId(input.arenaRequestId),
+      parentRoastId:
+        input.parentRoastId && mongoose.isValidObjectId(input.parentRoastId)
+          ? new mongoose.Types.ObjectId(input.parentRoastId)
+          : null,
+      roastType: "revenge",
+      content: input.content,
+      angle: "Revenge",
+      style: input.style,
+      intensity: "savage",
+      isAiGenerated: false,
+      visibility: "public",
+      moderationStatus: "active",
+    });
+
+    return toRoastDTO(created.toObject() as RoastDocument & { createdAt?: Date });
+  }
+
+  async findByIds(roastIds: string[]): Promise<Map<string, RoastDTO>> {
+    const map = new Map<string, RoastDTO>();
+    const validIds = Array.from(
+      new Set(roastIds.filter((id) => mongoose.isValidObjectId(id)))
+    ).map((id) => new mongoose.Types.ObjectId(id));
+
+    if (validIds.length === 0) return map;
+    await connectMongoose();
+    const docs = await RoastModel.find({
+      _id: { $in: validIds },
+      moderationStatus: "active",
+    }).lean();
+
+    for (const doc of docs) {
+      const dto = toRoastDTO(doc as RoastDocument & { createdAt?: Date });
+      map.set(dto.id, dto);
+    }
+    return map;
+  }
+
   async listPublicFeed(input: {
     sort: "recent" | "top";
     cursor?: string;
@@ -423,6 +475,73 @@ export class RoastRepository {
     return updated
       ? toRoastDTO(updated as RoastDocument & { createdAt?: Date })
       : null;
+  }
+
+  async adjustSaveCount(roastId: string, delta: number): Promise<number> {
+    if (!mongoose.isValidObjectId(roastId)) return 0;
+    await connectMongoose();
+    const updated = await RoastModel.findByIdAndUpdate(
+      roastId,
+      [
+        {
+          $set: {
+            saveCount: {
+              $max: [0, { $add: [{ $ifNull: ["$saveCount", 0] }, delta] }],
+            },
+          },
+        },
+      ] as unknown as mongoose.UpdateQuery<RoastDocument>,
+      { new: true }
+    )
+      .select("saveCount")
+      .lean();
+    return updated?.saveCount ?? 0;
+  }
+
+  async findOrPickRoastOfTheDay(utcDateKey: string): Promise<RoastDTO | null> {
+    await connectMongoose();
+
+    const existing = await RoastModel.findOne({
+      featuredDate: utcDateKey,
+      visibility: "public",
+      moderationStatus: "active",
+    })
+      .sort({ score: -1, createdAt: -1 })
+      .lean();
+
+    if (existing) {
+      return toRoastDTO(existing as RoastDocument & { createdAt?: Date });
+    }
+
+    const sevenDaysAgo = new Date(Date.now() - 7 * 86_400_000);
+    let candidate = await RoastModel.findOne({
+      visibility: "public",
+      moderationStatus: "active",
+      createdAt: { $gte: sevenDaysAgo },
+    })
+      .sort({ score: -1, "voteCounts.fire": -1, createdAt: -1 })
+      .lean();
+
+    if (!candidate) {
+      candidate = await RoastModel.findOne({
+        visibility: "public",
+        moderationStatus: "active",
+      })
+        .sort({ score: -1, "voteCounts.fire": -1, createdAt: -1 })
+        .lean();
+    }
+
+    if (!candidate) return null;
+
+    const updated = await RoastModel.findByIdAndUpdate(
+      candidate._id,
+      { $set: { featuredDate: utcDateKey } },
+      { new: true }
+    ).lean();
+
+    return updated
+      ? toRoastDTO(updated as RoastDocument & { createdAt?: Date })
+      : toRoastDTO(candidate as RoastDocument & { createdAt?: Date });
   }
 }
 

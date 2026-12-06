@@ -8,6 +8,7 @@ import {
   Copy,
   Flame,
   Loader2,
+  MessageSquare,
   Send,
   Sparkles,
   Swords,
@@ -27,7 +28,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { StatusBanner } from "@/components/ui/feedback";
+import { EmptyState, StatusBanner } from "@/components/ui/feedback";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/components/ui/toast";
@@ -36,6 +37,7 @@ import type {
   EnrichedBattleDTO,
   EnrichedBattleParticipantDTO,
 } from "@/services/battle.service";
+import type { EnrichedCommentDTO } from "@/services/comment.service";
 import {
   BATTLE_MODE_LABELS,
   BATTLE_REACTION_ITEMS,
@@ -49,6 +51,9 @@ interface BattleDetailViewProps {
   initialBattle: EnrichedBattleDTO;
   initialInviteCode?: string;
   initialServerNowMs: number;
+  initialComments?: EnrichedCommentDTO[];
+  initialCommentsCursor?: string | null;
+  initialCommentsHasMore?: boolean;
 }
 
 export function BattleDetailView({
@@ -56,6 +61,9 @@ export function BattleDetailView({
   initialBattle,
   initialInviteCode,
   initialServerNowMs,
+  initialComments = [],
+  initialCommentsCursor = null,
+  initialCommentsHasMore = false,
 }: BattleDetailViewProps) {
   const { toast } = useToast();
   const isAuthenticated = Boolean(currentUserId);
@@ -63,6 +71,17 @@ export function BattleDetailView({
   const [battle, setBattle] = React.useState(initialBattle);
   const [nowMs, setNowMs] = React.useState(initialServerNowMs);
   const [submittingBio, setSubmittingBio] = React.useState(false);
+
+  const [comments, setComments] = React.useState(initialComments);
+  const [commentsCursor, setCommentsCursor] = React.useState(
+    initialCommentsCursor
+  );
+  const [commentsHasMore, setCommentsHasMore] = React.useState(
+    initialCommentsHasMore
+  );
+  const [commentText, setCommentText] = React.useState("");
+  const [postingComment, setPostingComment] = React.useState(false);
+  const [loadingComments, setLoadingComments] = React.useState(false);
   const [responding, setResponding] = React.useState(false);
   const [finalizing, setFinalizing] = React.useState(false);
   const [votingParticipantId, setVotingParticipantId] = React.useState<
@@ -266,6 +285,52 @@ export function BattleDetailView({
       });
     } catch {
       toast({ title: "Clipboard blocked", variant: "error" });
+    }
+  };
+
+  const handlePostComment = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!isAuthenticated || commentText.trim().length < 2) return;
+    setPostingComment(true);
+    try {
+      const res = await fetch(`/api/battles/${battle.id}/comments`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ content: commentText.trim() }),
+      });
+      const created = await parseBattleApiResponse<EnrichedCommentDTO>(res);
+      setComments((prev) => [created, ...prev]);
+      setBattle((prev) => ({ ...prev, commentCount: prev.commentCount + 1 }));
+      setCommentText("");
+      toast({ title: "Comment posted", variant: "success" });
+    } catch (error) {
+      toast({
+        title: "Could not post comment",
+        description: error instanceof Error ? error.message : "Try again",
+        variant: "error",
+      });
+    } finally {
+      setPostingComment(false);
+    }
+  };
+
+  const handleLoadMoreComments = async () => {
+    if (!commentsCursor || loadingComments) return;
+    setLoadingComments(true);
+    try {
+      const res = await fetch(
+        `/api/battles/${battle.id}/comments?cursor=${encodeURIComponent(commentsCursor)}&limit=20`
+      );
+      const json = (await res.json()) as {
+        data?: EnrichedCommentDTO[];
+        meta?: { nextCursor?: string | null; hasMore?: boolean };
+      };
+      if (!res.ok || !json.data) return;
+      setComments((prev) => [...prev, ...json.data!]);
+      setCommentsCursor(json.meta?.nextCursor ?? null);
+      setCommentsHasMore(Boolean(json.meta?.hasMore));
+    } finally {
+      setLoadingComments(false);
     }
   };
 
@@ -681,6 +746,99 @@ export function BattleDetailView({
           );
         })}
       </div>
+
+      <Card className="border-white/10 bg-zinc-950/90">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <MessageSquare className="size-4 text-orange-400" aria-hidden="true" />
+            Ringside Battle Comments ({battle.commentCount})
+          </CardTitle>
+          <CardDescription>
+            React to the matchup and drop commentary for both contenders.
+          </CardDescription>
+        </CardHeader>
+
+        <CardContent className="space-y-4">
+          {isAuthenticated ? (
+            <form onSubmit={handlePostComment} className="space-y-2.5">
+              <Textarea
+                value={commentText}
+                onChange={(e) => setCommentText(e.target.value)}
+                rows={2}
+                maxLength={500}
+                placeholder="Share your verdict or favorite burn from this matchup..."
+              />
+              <Button
+                type="submit"
+                size="sm"
+                variant="flame"
+                disabled={postingComment || commentText.trim().length < 2}
+                className="gap-1.5"
+              >
+                {postingComment ? (
+                  <Loader2 className="size-3.5 animate-spin" />
+                ) : (
+                  <Send className="size-3.5" aria-hidden="true" />
+                )}
+                Post Comment
+              </Button>
+            </form>
+          ) : (
+            <StatusBanner
+              variant="info"
+              title="Sign in to join the ringside chatter"
+              description="Authenticated users can comment on active and finalized battles."
+            />
+          )}
+
+          {comments.length === 0 ? (
+            <EmptyState
+              icon={MessageSquare}
+              title="No ringside comments yet"
+              description="Be the first to weigh in on this 1v1 matchup."
+            />
+          ) : (
+            <div className="space-y-2.5">
+              {comments.map((comment) => (
+                <div
+                  key={comment.id}
+                  className="rounded-lg border border-white/10 bg-zinc-900/60 p-3"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <Link
+                      href={`/u/${comment.author?.username ?? ""}`}
+                      className="text-xs font-semibold text-orange-300 hover:underline"
+                    >
+                      @{comment.author?.username ?? "commenter"}
+                    </Link>
+                    <ReportDialogButton
+                      targetType="comment"
+                      targetId={comment.id}
+                      isAuthenticated={isAuthenticated}
+                    />
+                  </div>
+                  <p className="mt-1 text-sm text-zinc-200">{comment.content}</p>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {commentsHasMore ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={loadingComments}
+              onClick={() => void handleLoadMoreComments()}
+            >
+              {loadingComments ? (
+                <Loader2 className="mr-2 size-3.5 animate-spin" />
+              ) : null}
+              Load More Comments
+            </Button>
+          ) : null}
+        </CardContent>
+      </Card>
     </div>
   );
 }

@@ -12,7 +12,9 @@ import {
   Plus,
   TrendingUp,
 } from "lucide-react";
+import { DailyRoastSpotlight } from "@/components/features/arena/daily-roast-spotlight";
 import { RoastReactionBar } from "@/components/features/arena/roast-reaction-bar";
+import { SaveRoastButton } from "@/components/features/roasts/save-roast-button";
 import {
   BlockUserButton,
   ReportDialogButton,
@@ -53,6 +55,7 @@ import type {
 
 interface ArenaBoardProps {
   currentUserId: string | null;
+  dailyRoast?: EnrichedRoastDTO | null;
   initialRoasts: EnrichedRoastDTO[];
   initialRoastsCursor: string | null;
   initialRoastsHasMore: boolean;
@@ -64,6 +67,7 @@ interface ArenaBoardProps {
 /** Interactive Public Roast Arena board with Recent/Top feed and Hot Seat requests. */
 export function ArenaBoard({
   currentUserId,
+  dailyRoast = null,
   initialRoasts,
   initialRoastsCursor,
   initialRoastsHasMore,
@@ -262,6 +266,7 @@ export function ArenaBoard({
 
   return (
     <div className="space-y-6">
+      <DailyRoastSpotlight roast={dailyRoast} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Tabs
           value={activeTab}
@@ -495,6 +500,25 @@ export function ArenaBoard({
                                           voteCounts: next.voteCounts,
                                           score: next.score,
                                           viewerReaction: next.reaction,
+                                        }
+                                      : item
+                                  )
+                                )
+                              }
+                            />
+                            <SaveRoastButton
+                              roastId={roast.id}
+                              initialSaved={roast.viewerSaved}
+                              initialSaveCount={roast.saveCount}
+                              isAuthenticated={isAuthenticated}
+                              onChanged={(next) =>
+                                setRoasts((prev) =>
+                                  prev.map((item) =>
+                                    item.id === roast.id
+                                      ? {
+                                          ...item,
+                                          viewerSaved: next.saved,
+                                          saveCount: next.saveCount,
                                         }
                                       : item
                                   )

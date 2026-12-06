@@ -344,6 +344,19 @@ export class BattleRepository {
     return updated?.totalVotes ?? 0;
   }
 
+  async incrementCommentCount(battleId: string, delta = 1): Promise<number> {
+    if (!mongoose.isValidObjectId(battleId)) return 0;
+    await connectMongoose();
+    const updated = await BattleModel.findByIdAndUpdate(
+      battleId,
+      { $inc: { commentCount: delta } },
+      { new: true }
+    )
+      .select("commentCount")
+      .lean();
+    return updated?.commentCount ?? 0;
+  }
+
   async listBattles(input: {
     status: "all" | "pending_acceptance" | "awaiting_submissions" | "voting_open" | "finalized";
     viewerUserId?: string | null;

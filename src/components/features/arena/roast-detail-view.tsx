@@ -13,6 +13,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { RoastReactionBar } from "@/components/features/arena/roast-reaction-bar";
+import { SaveRoastButton } from "@/components/features/roasts/save-roast-button";
 import {
   BlockUserButton,
   ReportDialogButton,
@@ -245,6 +246,19 @@ export function RoastDetailView({
                   voteCounts: next.voteCounts,
                   score: next.score,
                   viewerReaction: next.reaction,
+                }))
+              }
+            />
+            <SaveRoastButton
+              roastId={roast.id}
+              initialSaved={roast.viewerSaved}
+              initialSaveCount={roast.saveCount}
+              isAuthenticated={isAuthenticated}
+              onChanged={(next) =>
+                setRoast((prev) => ({
+                  ...prev,
+                  viewerSaved: next.saved,
+                  saveCount: next.saveCount,
                 }))
               }
             />

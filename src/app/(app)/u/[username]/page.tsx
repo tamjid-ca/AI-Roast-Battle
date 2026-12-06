@@ -27,6 +27,7 @@ async function PublicProfileContent({
       isOwner={result.isOwner}
       isRestricted={result.isRestricted}
       isViewerAuthenticated={Boolean(viewer)}
+      social={result.social}
     />
   );
 }

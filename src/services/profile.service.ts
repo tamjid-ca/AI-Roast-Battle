@@ -4,6 +4,7 @@ import {
   assertOwnedAvatarAsset,
   destroyCloudinaryAsset,
 } from "@/lib/cloudinary";
+import { followRepository } from "@/repositories/follow.repository";
 import { moderationRepository } from "@/repositories/moderation.repository";
 import {
   profileRepository,
@@ -19,23 +20,32 @@ export interface PublicProfileViewDTO {
   isOwner: boolean;
   isRestricted: boolean;
   isBlockedByViewer: boolean;
+  social: {
+    followerCount: number;
+    followingCount: number;
+    isFollowing: boolean;
+  };
 }
 
 function sanitizePublicProfile(
   profile: ProfileDTO,
-  isOwner: boolean
+  isOwner: boolean,
+  social: { followerCount: number; followingCount: number; isFollowing: boolean }
 ): PublicProfileViewDTO {
   const { avatarPublicId: _hidden, ...safeProfile } = profile;
   void _hidden;
 
   const isRestricted =
-    !isOwner && profile.privacy.profileVisibility === "followers_only";
+    !isOwner &&
+    !social.isFollowing &&
+    profile.privacy.profileVisibility === "followers_only";
 
   if (isRestricted) {
     return {
       isOwner: false,
       isRestricted: true,
       isBlockedByViewer: false,
+      social,
       profile: {
         ...safeProfile,
         bio: "",
@@ -60,6 +70,7 @@ function sanitizePublicProfile(
     isOwner,
     isRestricted: false,
     isBlockedByViewer: false,
+    social,
     profile: safeProfile,
   };
 }
@@ -89,7 +100,18 @@ export async function getPublicProfile(
       return null;
     }
   }
-  return sanitizePublicProfile(profile, isOwner);
+
+  const [counts, isFollowing] = await Promise.all([
+    followRepository.getFollowCounts(profile.userId),
+    viewerUserId && !isOwner
+      ? followRepository.isFollowing(viewerUserId, profile.userId)
+      : Promise.resolve(false),
+  ]);
+
+  return sanitizePublicProfile(profile, isOwner, {
+    ...counts,
+    isFollowing,
+  });
 }
 
 export async function updateMyProfile(

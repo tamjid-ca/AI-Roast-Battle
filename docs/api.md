@@ -76,7 +76,9 @@ All API routes live under `src/app/api/**` and execute on the default Node.js ru
 | `POST, DELETE /api/users/[id]/follow` | Required | Follow or unfollow a user |
 | `GET /api/users/[id]/followers` / `following` | Optional | Paginated follower/following lists |
 | `POST, DELETE /api/roasts/[id]/save` | Required | Bookmark or unbookmark a roast |
+| `GET /api/roasts/saved` | Required | Cursor-paginated bookmarked roasts for signed-in user |
 | `POST /api/arena/requests/[id]/revenge` | Required (OP) | Accept loss or publish Revenge Roast |
+| `GET, POST /api/battles/[id]/comments` | Optional / Required | Cursor-paginated ringside battle comments & posting |
 | `GET, PATCH /api/notifications` | Required | Cursor-paginated notifications + mark read |
 | `GET /api/arena/roast-of-the-day` | Public | Current Daily Roast of the Day |
 

@@ -17,6 +17,7 @@ import {
   BlockUserButton,
   ReportDialogButton,
 } from "@/components/features/moderation/report-block-actions";
+import { FollowActions } from "@/components/features/profile/follow-actions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -37,8 +38,10 @@ export function ProfileView({
   isOwner,
   isRestricted,
   isViewerAuthenticated = false,
-}: Omit<PublicProfileViewDTO, "isBlockedByViewer"> & {
+  social = { followerCount: 0, followingCount: 0, isFollowing: false },
+}: Omit<PublicProfileViewDTO, "isBlockedByViewer" | "social"> & {
   isViewerAuthenticated?: boolean;
+  social?: PublicProfileViewDTO["social"];
 }) {
   const router = useRouter();
   const { toast } = useToast();
@@ -106,6 +109,16 @@ export function ProfileView({
                   {profile.bio || "No bio set yet. Talk some trash in settings."}
                 </p>
               )}
+
+              <FollowActions
+                targetUserId={profile.userId}
+                targetUsername={profile.username}
+                isOwner={isOwner}
+                isViewerAuthenticated={isViewerAuthenticated}
+                initialFollowerCount={social.followerCount}
+                initialFollowingCount={social.followingCount}
+                initialIsFollowing={social.isFollowing}
+              />
             </div>
           </div>
 
@@ -159,7 +172,7 @@ export function ProfileView({
             <StatusBanner
               variant="info"
               title="Followers-only privacy active"
-              description="Only you (and approved followers in Phase 8) can view your full bio and stats."
+              description="Only you and your active followers can view your full bio and stats."
             />
           )}
 

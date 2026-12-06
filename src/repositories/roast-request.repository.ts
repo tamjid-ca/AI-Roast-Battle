@@ -16,6 +16,8 @@ export interface RoastRequestDTO {
   promptText: string;
   preferredStyle: RoastStyle;
   status: ArenaRequestStatus;
+  acceptedLossAt: string | null;
+  revengeRoastId: string | null;
   roastCount: number;
   moderationStatus: ModerationStatus;
   createdAt: string;
@@ -30,6 +32,12 @@ function toRequestDTO(
     promptText: doc.promptText,
     preferredStyle: doc.preferredStyle,
     status: doc.status,
+    acceptedLossAt: doc.acceptedLossAt
+      ? doc.acceptedLossAt.toISOString()
+      : null,
+    revengeRoastId: doc.revengeRoastId
+      ? doc.revengeRoastId.toString()
+      : null,
     roastCount: doc.roastCount ?? 0,
     moderationStatus: doc.moderationStatus,
     createdAt: (doc.createdAt ?? new Date()).toISOString(),
@@ -144,6 +152,72 @@ export class RoastRequestRepository {
       { $set: { moderationStatus: status } },
       { new: true }
     ).lean();
+    return updated
+      ? toRequestDTO(updated as RoastRequestDocument & { createdAt?: Date })
+      : null;
+  }
+
+  async markLossAccepted(
+    requestId: string,
+    ownerUserId: string
+  ): Promise<RoastRequestDTO | null> {
+    if (
+      !mongoose.isValidObjectId(requestId) ||
+      !mongoose.isValidObjectId(ownerUserId)
+    ) {
+      return null;
+    }
+    await connectMongoose();
+    const updated = await RoastRequestModel.findOneAndUpdate(
+      {
+        _id: new mongoose.Types.ObjectId(requestId),
+        userId: new mongoose.Types.ObjectId(ownerUserId),
+        status: "open",
+        moderationStatus: "active",
+      },
+      {
+        $set: {
+          status: "loss_accepted",
+          acceptedLossAt: new Date(),
+        },
+      },
+      { new: true }
+    ).lean();
+
+    return updated
+      ? toRequestDTO(updated as RoastRequestDocument & { createdAt?: Date })
+      : null;
+  }
+
+  async markRevengePosted(
+    requestId: string,
+    ownerUserId: string,
+    revengeRoastId: string
+  ): Promise<RoastRequestDTO | null> {
+    if (
+      !mongoose.isValidObjectId(requestId) ||
+      !mongoose.isValidObjectId(ownerUserId) ||
+      !mongoose.isValidObjectId(revengeRoastId)
+    ) {
+      return null;
+    }
+    await connectMongoose();
+    const updated = await RoastRequestModel.findOneAndUpdate(
+      {
+        _id: new mongoose.Types.ObjectId(requestId),
+        userId: new mongoose.Types.ObjectId(ownerUserId),
+        status: { $in: ["open", "loss_accepted"] },
+        moderationStatus: "active",
+      },
+      {
+        $set: {
+          status: "revenge_posted",
+          revengeRoastId: new mongoose.Types.ObjectId(revengeRoastId),
+        },
+      },
+      { new: true }
+    ).lean();
+
     return updated
       ? toRequestDTO(updated as RoastRequestDocument & { createdAt?: Date })
       : null;

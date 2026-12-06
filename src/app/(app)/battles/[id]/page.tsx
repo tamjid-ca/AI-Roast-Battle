@@ -11,6 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { AppError } from "@/lib/api-response";
 import { getOptionalActiveSession } from "@/lib/auth-guards";
 import { getBattleDetail } from "@/services/battle.service";
+import { listCommentsForBattle } from "@/services/comment.service";
 
 export const metadata: Metadata = { title: "Battle Room" };
 
@@ -28,10 +29,16 @@ async function loadBattleDetailData(
     viewer?.userId ?? null,
     query.inviteCode
   );
+  const commentsPage = await listCommentsForBattle({
+    battleId: battle.id,
+    limit: 20,
+    viewerUserId: viewer?.userId ?? null,
+  });
   return {
     viewerUserId: viewer?.userId ?? null,
     inviteCode: query.inviteCode,
     battle,
+    commentsPage,
     serverNowMs: Date.now(),
   };
 }
@@ -68,6 +75,9 @@ async function BattleDetailContent({
       initialBattle={loaded.battle}
       initialInviteCode={loaded.inviteCode}
       initialServerNowMs={loaded.serverNowMs}
+      initialComments={loaded.commentsPage.items}
+      initialCommentsCursor={loaded.commentsPage.nextCursor}
+      initialCommentsHasMore={loaded.commentsPage.hasMore}
     />
   );
 }

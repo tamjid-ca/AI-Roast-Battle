@@ -7,13 +7,14 @@ import { getOptionalActiveSession } from "@/lib/auth-guards";
 import {
   getArenaFeed,
   getArenaRequestsFeed,
+  getDailyRoastOfTheDay,
 } from "@/services/arena.service";
 
 export const metadata: Metadata = { title: "Public Arena" };
 
 async function ArenaContent() {
   const viewer = await getOptionalActiveSession();
-  const [feedPage, requestsPage] = await Promise.all([
+  const [feedPage, requestsPage, dailyRoast] = await Promise.all([
     getArenaFeed({
       sort: "recent",
       limit: 12,
@@ -23,11 +24,13 @@ async function ArenaContent() {
       limit: 12,
       viewerUserId: viewer?.userId,
     }),
+    getDailyRoastOfTheDay(viewer?.userId),
   ]);
 
   return (
     <ArenaBoard
       currentUserId={viewer?.userId ?? null}
+      dailyRoast={dailyRoast}
       initialRoasts={feedPage.items}
       initialRoastsCursor={feedPage.nextCursor}
       initialRoastsHasMore={feedPage.hasMore}

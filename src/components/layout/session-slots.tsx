@@ -1,18 +1,22 @@
 import Link from "next/link";
-import { LogIn } from "lucide-react";
+import { Bell, LogIn } from "lucide-react";
 import { UserAvatar } from "@/components/features/profile/user-avatar";
 import { SignOutButton } from "@/components/layout/sign-out-button";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { getOptionalActiveSession } from "@/lib/auth-guards";
 import { profileRepository } from "@/repositories/profile.repository";
+import { getUnreadNotificationCount } from "@/services/notification.service";
 
 async function loadSidebarProfile() {
   try {
     const session = await getOptionalActiveSession();
     if (!session) return null;
-    const profile = await profileRepository.findByUserId(session.userId);
-    return { session, profile };
+    const [profile, unreadCount] = await Promise.all([
+      profileRepository.findByUserId(session.userId),
+      getUnreadNotificationCount(session.userId),
+    ]);
+    return { session, profile, unreadCount };
   } catch {
     return null;
   }
@@ -64,9 +68,21 @@ export async function SidebarAccountSlot() {
       </Link>
       <div className="flex items-center justify-between text-xs">
         <Badge variant="ember">{profile.rankTier}</Badge>
-        <span className="font-mono text-muted-foreground">
-          {profile.stats.allTimePoints} pts
-        </span>
+        <div className="flex items-center gap-2">
+          {data.unreadCount > 0 ? (
+            <Link
+              href="/notifications"
+              className="inline-flex items-center gap-1 rounded-full border border-orange-500/40 bg-orange-500/15 px-2 py-0.5 font-mono text-[11px] text-orange-300"
+              aria-label={`${data.unreadCount} unread notifications`}
+            >
+              <Bell className="size-3" aria-hidden="true" />
+              {data.unreadCount}
+            </Link>
+          ) : null}
+          <span className="font-mono text-muted-foreground">
+            {profile.stats.allTimePoints} pts
+          </span>
+        </div>
       </div>
       <SignOutButton />
     </div>
@@ -85,6 +101,14 @@ export async function HeaderAuthSlot() {
 
   return (
     <div className="flex items-center gap-2">
+      {data.unreadCount > 0 ? (
+        <Button asChild variant="outline" size="xs" className="border-orange-500/40 text-orange-300">
+          <Link href="/notifications" className="gap-1">
+            <Bell className="size-3.5" aria-hidden="true" />
+            <span>{data.unreadCount}</span>
+          </Link>
+        </Button>
+      ) : null}
       <Button asChild variant="outline" size="sm">
         <Link href="/profile">@{data.profile.username}</Link>
       </Button>

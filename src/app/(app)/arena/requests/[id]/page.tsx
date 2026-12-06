@@ -3,7 +3,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, MessageSquare } from "lucide-react";
+import { HotSeatRevengePanel } from "@/components/features/arena/hot-seat-revenge-panel";
 import { RoastReactionBar } from "@/components/features/arena/roast-reaction-bar";
+import { SaveRoastButton } from "@/components/features/roasts/save-roast-button";
 import { PageHeader } from "@/components/layout/page-header";
 import { UserAvatar } from "@/components/features/profile/user-avatar";
 import { Badge } from "@/components/ui/badge";
@@ -66,6 +68,13 @@ async function HotSeatDetailContent({
         </CardContent>
       </Card>
 
+      <HotSeatRevengePanel
+        request={detail.request}
+        roasts={detail.roasts}
+        initialRevengeRoast={detail.revengeRoast}
+        isOwner={Boolean(viewer?.userId && viewer.userId === detail.request.userId)}
+      />
+
       {detail.roasts.length === 0 ? (
         <EmptyState
           title="No roasts submitted yet"
@@ -105,6 +114,12 @@ async function HotSeatDetailContent({
                     initialCounts={roast.voteCounts}
                     initialViewerReaction={roast.viewerReaction}
                     isOwner={Boolean(viewer?.userId && viewer.userId === roast.authorId)}
+                    isAuthenticated={Boolean(viewer)}
+                  />
+                  <SaveRoastButton
+                    roastId={roast.id}
+                    initialSaved={roast.viewerSaved}
+                    initialSaveCount={roast.saveCount}
                     isAuthenticated={Boolean(viewer)}
                   />
                   <span className="inline-flex items-center gap-1 font-mono text-xs text-muted-foreground">
