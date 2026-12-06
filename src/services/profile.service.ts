@@ -4,6 +4,7 @@ import {
   assertOwnedAvatarAsset,
   destroyCloudinaryAsset,
 } from "@/lib/cloudinary";
+import { moderationRepository } from "@/repositories/moderation.repository";
 import {
   profileRepository,
   type ProfileDTO,
@@ -17,6 +18,7 @@ export interface PublicProfileViewDTO {
   profile: Omit<ProfileDTO, "avatarPublicId">;
   isOwner: boolean;
   isRestricted: boolean;
+  isBlockedByViewer: boolean;
 }
 
 function sanitizePublicProfile(
@@ -33,6 +35,7 @@ function sanitizePublicProfile(
     return {
       isOwner: false,
       isRestricted: true,
+      isBlockedByViewer: false,
       profile: {
         ...safeProfile,
         bio: "",
@@ -56,6 +59,7 @@ function sanitizePublicProfile(
   return {
     isOwner,
     isRestricted: false,
+    isBlockedByViewer: false,
     profile: safeProfile,
   };
 }
@@ -76,6 +80,15 @@ export async function getPublicProfile(
   if (!profile) return null;
 
   const isOwner = Boolean(viewerUserId && viewerUserId === profile.userId);
+  if (!isOwner && viewerUserId) {
+    const blocked = await moderationRepository.isBlockedPair(
+      viewerUserId,
+      profile.userId
+    );
+    if (blocked) {
+      return null;
+    }
+  }
   return sanitizePublicProfile(profile, isOwner);
 }
 

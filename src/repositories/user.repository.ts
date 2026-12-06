@@ -93,6 +93,16 @@ export class UserRepository {
     await connectMongoose();
     await UserModel.deleteOne({ _id: userId });
   }
+
+  async setStatusById(userId: string, status: UserStatus): Promise<boolean> {
+    if (!mongoose.isValidObjectId(userId)) return false;
+    await connectMongoose();
+    const res = await UserModel.updateOne(
+      { _id: userId, status: { $ne: "deleted" } },
+      { $set: { status } }
+    );
+    return res.matchedCount > 0;
+  }
 }
 
 export const userRepository = new UserRepository();

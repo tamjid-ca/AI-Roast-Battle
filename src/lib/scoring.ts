@@ -38,6 +38,10 @@ export const BATTLE_SCORING = {
   participationLoss: 10,
 } as const;
 
+export const BADGE_THRESHOLDS = {
+  crowdPleaserFireVotes: 25,
+} as const;
+
 /** Resolve the rank tier and title matching an all-time point balance. */
 export function resolveRankForPoints(points: number): RankTierDefinition {
   const safePoints = Math.max(0, Math.floor(points));

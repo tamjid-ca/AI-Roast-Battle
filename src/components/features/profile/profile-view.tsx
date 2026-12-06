@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   Award,
   Calendar,
@@ -12,6 +13,10 @@ import {
   Swords,
   Trophy,
 } from "lucide-react";
+import {
+  BlockUserButton,
+  ReportDialogButton,
+} from "@/components/features/moderation/report-block-actions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -31,7 +36,11 @@ export function ProfileView({
   profile,
   isOwner,
   isRestricted,
-}: PublicProfileViewDTO) {
+  isViewerAuthenticated = false,
+}: Omit<PublicProfileViewDTO, "isBlockedByViewer"> & {
+  isViewerAuthenticated?: boolean;
+}) {
+  const router = useRouter();
   const { toast } = useToast();
 
   const handleCopyProfileLink = async () => {
@@ -110,13 +119,29 @@ export function ProfileView({
               <Copy className="size-3.5" aria-hidden="true" />
               Share Profile
             </Button>
-            {isOwner && (
+            {isOwner ? (
               <Button asChild variant="flame" size="sm">
                 <Link href="/settings">
                   <Settings className="size-3.5" aria-hidden="true" />
                   Edit Profile
                 </Link>
               </Button>
+            ) : (
+              isViewerAuthenticated && (
+                <>
+                  <ReportDialogButton
+                    targetType="user"
+                    targetId={profile.userId}
+                    isAuthenticated
+                  />
+                  <BlockUserButton
+                    targetUserId={profile.userId}
+                    targetUsername={profile.username}
+                    isAuthenticated
+                    onBlocked={() => router.push("/arena")}
+                  />
+                </>
+              )
             )}
           </div>
         </CardContent>

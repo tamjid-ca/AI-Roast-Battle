@@ -1,3 +1,4 @@
+import { unstable_rethrow } from "next/navigation";
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 
@@ -35,6 +36,8 @@ export function fail(
 
 /** Map domain, validation, and MongoDB duplicate-key errors to safe API responses. */
 export function handleApiError(error: unknown) {
+  unstable_rethrow(error);
+
   if (error instanceof AppError) {
     return fail(error.code, error.message, error.status, error.details);
   }

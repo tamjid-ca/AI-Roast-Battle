@@ -1,18 +1,63 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
-import { Flame } from "lucide-react";
-import { PhaseShellView } from "@/components/layout/phase-placeholder";
+import { ArenaBoard } from "@/components/features/arena/arena-board";
+import { PageHeader } from "@/components/layout/page-header";
+import { RoastCardSkeleton } from "@/components/ui/feedback";
+import { getOptionalActiveSession } from "@/lib/auth-guards";
+import {
+  getArenaFeed,
+  getArenaRequestsFeed,
+} from "@/services/arena.service";
 
 export const metadata: Metadata = { title: "Public Arena" };
 
+async function ArenaContent() {
+  const viewer = await getOptionalActiveSession();
+  const [feedPage, requestsPage] = await Promise.all([
+    getArenaFeed({
+      sort: "recent",
+      limit: 12,
+      viewerUserId: viewer?.userId,
+    }),
+    getArenaRequestsFeed({
+      limit: 12,
+      viewerUserId: viewer?.userId,
+    }),
+  ]);
+
+  return (
+    <ArenaBoard
+      currentUserId={viewer?.userId ?? null}
+      initialRoasts={feedPage.items}
+      initialRoastsCursor={feedPage.nextCursor}
+      initialRoastsHasMore={feedPage.hasMore}
+      initialRequests={requestsPage.items}
+      initialRequestsCursor={requestsPage.nextCursor}
+      initialRequestsHasMore={requestsPage.hasMore}
+    />
+  );
+}
+
 export default function ArenaPage() {
   return (
-    <PhaseShellView
-      title="Public Roast Arena"
-      description="Step onto the hot seat, browse community burns, and vote on the funniest submissions."
-      phaseLabel="Phase 4"
-      emptyTitle="Arena feed activates in Phase 4"
-      emptyDescription="Community roast requests, paginated feeds, comments, and moderation hooks will connect to MongoDB here."
-      icon={Flame}
-    />
+    <div className="space-y-6">
+      <PageHeader
+        title="Public Roast Arena"
+        description="Browse public burns, step onto the hot seat, and trade clever jabs with the community."
+        badge="Live Arena"
+      />
+      <Suspense
+        fallback={
+          <div className="grid gap-4 md:grid-cols-2">
+            <RoastCardSkeleton />
+            <RoastCardSkeleton />
+            <RoastCardSkeleton />
+            <RoastCardSkeleton />
+          </div>
+        }
+      >
+        <ArenaContent />
+      </Suspense>
+    </div>
   );
 }

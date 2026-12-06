@@ -33,18 +33,20 @@ All API routes live under `src/app/api/**` and execute on the default Node.js ru
 | Method & Path | Auth | Purpose |
 | :--- | :---: | :--- |
 | `POST /api/roasts/generate` | Required (rate-limited) | Generate 3–5 roasts via OpenRouter from bio/text, style & intensity |
-| `POST /api/roasts/regenerate` | Required (rate-limited) | Regenerate distinct roasts linked to `regeneratedFromId` |
-| `POST /api/roasts` | Required | Save/publish chosen candidate (or manual arena roast) |
+| `POST /api/roasts/regenerate` | Required (rate-limited) | Regenerate distinct roasts linked to `regeneratedFromId` (max 5 per chain) |
+| `GET, POST /api/roasts` | Required | List authenticated user's saved/published roasts or save chosen candidate |
+| `GET, PATCH, DELETE /api/roasts/[id]` | Optional / Owner | Fetch visibility-checked roast, toggle `public`/`private`, or soft-delete |
 
 ### Phase 4 — Public Arena & Roasts
 | Method & Path | Auth | Purpose |
 | :--- | :---: | :--- |
 | `GET /api/arena/feed` | Optional | Cursor-paginated feed (`sort=recent|top`, filters out blocked users) |
-| `POST /api/arena/requests` | Required | Submit self to Public Roast Arena hot seat |
-| `GET /api/roasts/[id]` | Optional | Roast details (owner-only if `visibility === 'private'`) |
-| `DELETE /api/roasts/[id]` | Required (Owner/Mod) | Soft-delete roast + destroy associated Cloudinary media |
+| `GET, POST /api/arena/requests` | Optional / Required | List hot-seat prompts or submit self to Public Roast Arena hot seat |
+| `GET /api/arena/requests/[id]` | Optional | Hot-seat detail + submitted roasts (respects blocks) |
+| `POST /api/arena/requests/[id]/roasts` | Required (rate-limited) | Submit community roast against an open hot-seat prompt |
 | `GET, POST /api/roasts/[id]/comments` | Optional / Required | Cursor-paginated comments + add comment |
-| `POST /api/reports` | Required (rate-limited) | Report roast, comment, battle, or user |
+| `POST /api/reports` | Required (rate-limited) | Duplicate-safe report (`roast`, `comment`, `battle`, `user`, `arena_request`) |
+| `POST, DELETE /api/users/[id]/block` | Required | Block or unblock a user (enforced across feeds, requests, comments, profiles) |
 
 ### Phase 5 — Voting & Leaderboards
 | Method & Path | Auth | Purpose |
@@ -77,7 +79,6 @@ All API routes live under `src/app/api/**` and execute on the default Node.js ru
 | `POST /api/arena/requests/[id]/revenge` | Required (OP) | Accept loss or publish Revenge Roast |
 | `GET, PATCH /api/notifications` | Required | Cursor-paginated notifications + mark read |
 | `GET /api/arena/roast-of-the-day` | Public | Current Daily Roast of the Day |
-| `POST, DELETE /api/users/[id]/block` | Required | Block or unblock another user |
 
 ### Phase 4+ / 10 — Admin Moderation
 | Method & Path | Auth | Purpose |
