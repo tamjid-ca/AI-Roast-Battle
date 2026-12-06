@@ -36,6 +36,11 @@ function toVoteDTO(doc: VoteDocument & { createdAt?: Date }): VoteDTO {
   };
 }
 
+export interface ViewerBattleVote {
+  votedParticipantUserId: string | null;
+  reaction: VoteReaction;
+}
+
 export class VoteRepository {
   async createVote(input: {
     voterId: string;
@@ -88,6 +93,40 @@ export class VoteRepository {
     const map: Record<string, VoteReaction> = {};
     for (const doc of docs) {
       map[doc.targetId.toString()] = doc.reaction;
+    }
+    return map;
+  }
+
+  async findViewerBattleVotesMap(
+    viewerUserId: string | null | undefined,
+    battleIds: string[]
+  ): Promise<Record<string, ViewerBattleVote>> {
+    if (!viewerUserId || !mongoose.isValidObjectId(viewerUserId)) {
+      return {};
+    }
+    const validTargetIds = Array.from(
+      new Set(battleIds.filter((id) => mongoose.isValidObjectId(id)))
+    ).map((id) => new mongoose.Types.ObjectId(id));
+
+    if (validTargetIds.length === 0) return {};
+
+    await connectMongoose();
+    const docs = await VoteModel.find({
+      voterId: new mongoose.Types.ObjectId(viewerUserId),
+      targetType: "battle",
+      targetId: { $in: validTargetIds },
+    })
+      .select("targetId votedParticipantUserId reaction")
+      .lean();
+
+    const map: Record<string, ViewerBattleVote> = {};
+    for (const doc of docs) {
+      map[doc.targetId.toString()] = {
+        votedParticipantUserId: doc.votedParticipantUserId
+          ? doc.votedParticipantUserId.toString()
+          : null,
+        reaction: doc.reaction,
+      };
     }
     return map;
   }

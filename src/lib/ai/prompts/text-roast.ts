@@ -8,7 +8,7 @@ export const COMEDIC_ANGLES = [
   "Plot Twist",
 ] as const;
 
-const STYLE_DIRECTIONS: Record<RoastStyle, string> = {
+export const STYLE_DIRECTIONS: Record<RoastStyle, string> = {
   savage:
     "Sharp, unapologetic stand-up comedy crowd-work energy with tight setups and ruthless punchlines.",
   mild: "Light-hearted teasing among friends — witty and playful without cutting too deep.",
@@ -17,7 +17,7 @@ const STYLE_DIRECTIONS: Record<RoastStyle, string> = {
   dark: "Dry, existential gallows humor focused on lifestyle irony, questionable ambition, and life choices — strictly avoiding self-harm or protected traits.",
 };
 
-const INTENSITY_DIRECTIONS: Record<RoastIntensity, string> = {
+export const INTENSITY_DIRECTIONS: Record<RoastIntensity, string> = {
   mild: "Heat 1/4 (Mild): gentle ribbing, PG-rated wit.",
   medium: "Heat 2/4 (Medium): confident comedic jabbing with clear punchlines.",
   savage: "Heat 3/4 (Savage): stinging, surgical comedy-club roast.",

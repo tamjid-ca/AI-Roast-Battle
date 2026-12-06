@@ -4,14 +4,32 @@ import { AppError } from "@/lib/api-response";
 import { getServerEnv } from "@/lib/env";
 import { assertSafeText } from "@/lib/moderation";
 import {
+  buildBattleRoastPrompts,
+  type BattleRoastPromptInput,
+} from "@/lib/ai/prompts/battle-roast";
+import {
   buildTextRoastPrompts,
   type TextRoastPromptInput,
 } from "@/lib/ai/prompts/text-roast";
+import {
+  aiBattleRoastPairSchema,
+  type AiBattleRoastPair,
+} from "@/validators/battle";
 import { aiRoastBatchSchema, type AiRoastBatch } from "@/validators/roast";
 
 const OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1";
 const REQUEST_TIMEOUT_MS = 25_000;
 const MAX_TRANSIENT_RETRIES = 2;
+
+const BATTLE_ROAST_SIDE_SCHEMA = {
+  type: "object",
+  properties: {
+    angle: { type: "string" },
+    content: { type: "string" },
+  },
+  required: ["angle", "content"],
+  additionalProperties: false,
+} as const;
 
 const ROAST_JSON_SCHEMA = {
   type: "object",
@@ -20,18 +38,20 @@ const ROAST_JSON_SCHEMA = {
       type: "array",
       minItems: 3,
       maxItems: 5,
-      items: {
-        type: "object",
-        properties: {
-          angle: { type: "string" },
-          content: { type: "string" },
-        },
-        required: ["angle", "content"],
-        additionalProperties: false,
-      },
+      items: BATTLE_ROAST_SIDE_SCHEMA,
     },
   },
   required: ["roasts"],
+  additionalProperties: false,
+} as const;
+
+const BATTLE_PAIR_JSON_SCHEMA = {
+  type: "object",
+  properties: {
+    challengerRoast: BATTLE_ROAST_SIDE_SCHEMA,
+    opponentRoast: BATTLE_ROAST_SIDE_SCHEMA,
+  },
+  required: ["challengerRoast", "opponentRoast"],
   additionalProperties: false,
 } as const;
 
@@ -70,18 +90,13 @@ function getOpenRouterClient(): { client: OpenAI; model: string } {
   };
 }
 
-/** Extract JSON from raw or markdown-fenced model output and validate with Zod. */
-export function parseAiRoastBatch(
-  rawContent: string,
-  expectedCount?: number
-): AiRoastBatch {
+function parseRawJsonObject(rawContent: string): unknown {
   const trimmed = rawContent.trim();
   const fencedMatch = trimmed.match(/```(?:json)?\s*([\s\S]*?)\s*```/i);
   const candidateJson = fencedMatch?.[1]?.trim() ?? trimmed;
 
-  let parsedJson: unknown;
   try {
-    parsedJson = JSON.parse(candidateJson);
+    return JSON.parse(candidateJson);
   } catch {
     const firstBrace = candidateJson.indexOf("{");
     const lastBrace = candidateJson.lastIndexOf("}");
@@ -93,7 +108,7 @@ export function parseAiRoastBatch(
       );
     }
     try {
-      parsedJson = JSON.parse(candidateJson.slice(firstBrace, lastBrace + 1));
+      return JSON.parse(candidateJson.slice(firstBrace, lastBrace + 1));
     } catch {
       throw new AppError(
         "AI_INVALID_OUTPUT",
@@ -102,6 +117,14 @@ export function parseAiRoastBatch(
       );
     }
   }
+}
+
+/** Extract JSON from raw or markdown-fenced model output and validate with Zod. */
+export function parseAiRoastBatch(
+  rawContent: string,
+  expectedCount?: number
+): AiRoastBatch {
+  const parsedJson = parseRawJsonObject(rawContent);
 
   const validated = aiRoastBatchSchema.safeParse(parsedJson);
   if (!validated.success) {
@@ -122,6 +145,44 @@ export function parseAiRoastBatch(
   }));
 
   return { roasts: screened };
+}
+
+/** Parse and safety-screen paired 1v1 battle roasts from model JSON output. */
+export function parseAiBattleRoastPair(rawContent: string): AiBattleRoastPair {
+  const parsedJson = parseRawJsonObject(rawContent);
+  const validated = aiBattleRoastPairSchema.safeParse(parsedJson);
+  if (!validated.success) {
+    throw new AppError(
+      "AI_INVALID_OUTPUT",
+      "AI response did not match the required battle roast structure.",
+      502
+    );
+  }
+
+  return {
+    challengerRoast: {
+      angle:
+        assertSafeText(validated.data.challengerRoast.angle, "ai_output").slice(
+          0,
+          40
+        ) || "Matchup",
+      content: assertSafeText(
+        validated.data.challengerRoast.content,
+        "ai_output"
+      ).slice(0, 360),
+    },
+    opponentRoast: {
+      angle:
+        assertSafeText(validated.data.opponentRoast.angle, "ai_output").slice(
+          0,
+          40
+        ) || "Counter",
+      content: assertSafeText(
+        validated.data.opponentRoast.content,
+        "ai_output"
+      ).slice(0, 360),
+    },
+  };
 }
 
 function getHttpStatus(error: unknown): number | undefined {
@@ -165,14 +226,36 @@ export interface GeneratedRoastBatchResult {
   };
 }
 
-/** Generate 3-5 structured text roasts via OpenRouter with bounded retries and Zod validation. */
-export async function generateRoastBatchFromOpenRouter(
-  input: TextRoastPromptInput
-): Promise<GeneratedRoastBatchResult> {
-  const { client, model } = getOpenRouterClient();
-  const { systemPrompt, userPrompt } = buildTextRoastPrompts(input);
-  const startedAt = Date.now();
+export interface GeneratedBattleRoastResult {
+  pair: AiBattleRoastPair;
+  modelUsed: string;
+  latencyMs: number;
+  tokenUsage: {
+    promptTokens: number;
+    completionTokens: number;
+    totalTokens: number;
+  };
+}
 
+async function executeOpenRouterStructuredCompletion<T>(input: {
+  systemPrompt: string;
+  userPrompt: string;
+  schemaName: string;
+  jsonSchema: Record<string, unknown>;
+  maxTokens: number;
+  parseOutput: (rawContent: string) => T;
+}): Promise<{
+  data: T;
+  modelUsed: string;
+  latencyMs: number;
+  tokenUsage: {
+    promptTokens: number;
+    completionTokens: number;
+    totalTokens: number;
+  };
+}> {
+  const { client, model } = getOpenRouterClient();
+  const startedAt = Date.now();
   let useJsonObjectFallback = false;
 
   for (let attempt = 0; attempt <= MAX_TRANSIENT_RETRIES; attempt++) {
@@ -180,19 +263,19 @@ export async function generateRoastBatchFromOpenRouter(
       const response = await client.chat.completions.create({
         model,
         temperature: 0.9,
-        max_tokens: 650,
+        max_tokens: input.maxTokens,
         messages: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: userPrompt },
+          { role: "system", content: input.systemPrompt },
+          { role: "user", content: input.userPrompt },
         ],
         response_format: useJsonObjectFallback
           ? { type: "json_object" }
           : {
               type: "json_schema",
               json_schema: {
-                name: "roast_batch",
+                name: input.schemaName,
                 strict: true,
-                schema: ROAST_JSON_SCHEMA,
+                schema: input.jsonSchema,
               },
             },
       });
@@ -206,10 +289,8 @@ export async function generateRoastBatchFromOpenRouter(
         );
       }
 
-      const parsed = parseAiRoastBatch(content, input.count);
-
       return {
-        roasts: parsed.roasts,
+        data: input.parseOutput(content),
         modelUsed: response.model || model,
         latencyMs: Date.now() - startedAt,
         tokenUsage: {
@@ -224,7 +305,6 @@ export async function generateRoastBatchFromOpenRouter(
       }
 
       const status = getHttpStatus(error);
-      // Fallback once if selected model rejects strict json_schema parameter
       if (status === 400 && !useJsonObjectFallback) {
         useJsonObjectFallback = true;
         continue;
@@ -264,4 +344,48 @@ export async function generateRoastBatchFromOpenRouter(
     "AI roast engine is temporarily unavailable.",
     503
   );
+}
+
+/** Generate 3-5 structured text roasts via OpenRouter with bounded retries and Zod validation. */
+export async function generateRoastBatchFromOpenRouter(
+  input: TextRoastPromptInput
+): Promise<GeneratedRoastBatchResult> {
+  const { systemPrompt, userPrompt } = buildTextRoastPrompts(input);
+  const result = await executeOpenRouterStructuredCompletion({
+    systemPrompt,
+    userPrompt,
+    schemaName: "roast_batch",
+    jsonSchema: ROAST_JSON_SCHEMA,
+    maxTokens: 650,
+    parseOutput: (raw) => parseAiRoastBatch(raw, input.count),
+  });
+
+  return {
+    roasts: result.data.roasts,
+    modelUsed: result.modelUsed,
+    latencyMs: result.latencyMs,
+    tokenUsage: result.tokenUsage,
+  };
+}
+
+/** Generate paired 1v1 battle roasts for challenger and opponent via OpenRouter. */
+export async function generateBattleRoastsFromOpenRouter(
+  input: BattleRoastPromptInput
+): Promise<GeneratedBattleRoastResult> {
+  const { systemPrompt, userPrompt } = buildBattleRoastPrompts(input);
+  const result = await executeOpenRouterStructuredCompletion({
+    systemPrompt,
+    userPrompt,
+    schemaName: "battle_roast_pair",
+    jsonSchema: BATTLE_PAIR_JSON_SCHEMA,
+    maxTokens: 520,
+    parseOutput: parseAiBattleRoastPair,
+  });
+
+  return {
+    pair: result.data,
+    modelUsed: result.modelUsed,
+    latencyMs: result.latencyMs,
+    tokenUsage: result.tokenUsage,
+  };
 }

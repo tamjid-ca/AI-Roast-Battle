@@ -11,6 +11,7 @@ import {
   type ProfileDocument,
   type ProfileVisibility,
 } from "@/models/profile.model";
+import { UserModel } from "@/models/user.model";
 
 export interface AuthorSummaryDTO {
   userId: string;
@@ -329,6 +330,117 @@ export class ProfileRepository {
     }
 
     return toProfileDTO(updated as ProfileDocument & { createdAt?: Date });
+  }
+
+  async isUserActive(userId: string): Promise<boolean> {
+    if (!mongoose.isValidObjectId(userId)) return false;
+    await connectMongoose();
+    const user = await UserModel.findOne({
+      _id: new mongoose.Types.ObjectId(userId),
+      status: "active",
+    })
+      .select("_id")
+      .lean();
+    return Boolean(user);
+  }
+
+  async findRandomEligibleOpponent(input: {
+    excludeUserIds: string[];
+  }): Promise<ProfileDTO | null> {
+    await connectMongoose();
+    const excludedObjectIds = input.excludeUserIds
+      .filter((id) => mongoose.isValidObjectId(id))
+      .map((id) => new mongoose.Types.ObjectId(id));
+
+    const candidates = await ProfileModel.find({
+      userId: { $nin: excludedObjectIds },
+      "privacy.allowRandomBattles": true,
+    })
+      .select("userId username displayName bio avatarUrl avatarPublicId roastPreference privacy stats rankTier title badges createdAt")
+      .limit(30)
+      .lean();
+
+    if (candidates.length === 0) {
+      return null;
+    }
+
+    const activeUsers = await UserModel.find({
+      _id: { $in: candidates.map((c) => c.userId) },
+      status: "active",
+    })
+      .select("_id")
+      .lean();
+
+    const activeSet = new Set(activeUsers.map((u) => u._id.toString()));
+    const eligible = candidates.filter((c) =>
+      activeSet.has(c.userId.toString())
+    );
+
+    if (eligible.length === 0) {
+      return null;
+    }
+
+    const picked = eligible[Math.floor(Math.random() * eligible.length)]!;
+    return toProfileDTO(picked as ProfileDocument & { createdAt?: Date });
+  }
+
+  async incrementBattleWinStreak(userId: string): Promise<{
+    currentStreak: number;
+    bestStreak: number;
+  } | null> {
+    if (!mongoose.isValidObjectId(userId)) return null;
+    await connectMongoose();
+
+    const updated = await ProfileModel.findOneAndUpdate(
+      { userId: new mongoose.Types.ObjectId(userId) },
+      [
+        {
+          $set: {
+            "stats.battleWins": {
+              $add: [{ $ifNull: ["$stats.battleWins", 0] }, 1],
+            },
+            "stats.currentStreak": {
+              $add: [{ $ifNull: ["$stats.currentStreak", 0] }, 1],
+            },
+          },
+        },
+        {
+          $set: {
+            "stats.bestStreak": {
+              $max: [
+                { $ifNull: ["$stats.bestStreak", 0] },
+                "$stats.currentStreak",
+              ],
+            },
+          },
+        },
+      ] as unknown as mongoose.UpdateQuery<ProfileDocument>,
+      { new: true }
+    ).lean();
+
+    if (!updated) return null;
+    return {
+      currentStreak: updated.stats?.currentStreak ?? 1,
+      bestStreak: updated.stats?.bestStreak ?? 1,
+    };
+  }
+
+  async recordBattleLossOrDraw(
+    userId: string,
+    outcome: "loss" | "draw"
+  ): Promise<void> {
+    if (!mongoose.isValidObjectId(userId)) return;
+    await connectMongoose();
+    const statField =
+      outcome === "draw" ? "stats.battleDraws" : "stats.battleLosses";
+
+    await ProfileModel.findOneAndUpdate(
+      { userId: new mongoose.Types.ObjectId(userId) },
+      {
+        $inc: { [statField]: 1 },
+        $set: { "stats.currentStreak": 0 },
+      }
+    );
   }
 }
 

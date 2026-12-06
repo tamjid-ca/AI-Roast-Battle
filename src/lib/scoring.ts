@@ -30,6 +30,15 @@ export const REACTION_SCORING = {
   trash: { points: -2, roastWeight: -1 },
 } as const;
 
+export type ReactionScoreRule =
+  (typeof REACTION_SCORING)[keyof typeof REACTION_SCORING];
+
+export const BATTLE_VOTE_WEIGHTS = {
+  fire: 3,
+  mid: 1,
+  trash: -2,
+} as const;
+
 export const BATTLE_SCORING = {
   winBase: 50,
   streakBonusPerWin: 10,
@@ -40,7 +49,56 @@ export const BATTLE_SCORING = {
 
 export const BADGE_THRESHOLDS = {
   crowdPleaserFireVotes: 25,
+  hotStreak3Wins: 3,
+  hotStreak5Wins: 5,
 } as const;
+
+export const BATTLE_DEFAULTS = {
+  votingDurationHours: 24,
+  minVotingDurationHours: 1,
+  maxVotingDurationHours: 72,
+  acceptanceExpiryHours: 48,
+} as const;
+
+export const BATTLE_BADGES = {
+  firstWin: "battle_tested",
+  streak3: "hot_streak_3",
+  streak5: "hot_streak_5",
+} as const;
+
+/** Compute base win points plus capped consecutive-win streak bonus. */
+export function computeBattleWinAward(nextStreak: number): {
+  basePoints: number;
+  streakBonus: number;
+  totalPoints: number;
+} {
+  const safeStreak = Math.max(1, Math.floor(nextStreak));
+  const rawBonus = Math.max(0, safeStreak - 1) * BATTLE_SCORING.streakBonusPerWin;
+  const streakBonus = Math.min(BATTLE_SCORING.streakBonusCap, rawBonus);
+  return {
+    basePoints: BATTLE_SCORING.winBase,
+    streakBonus,
+    totalPoints: BATTLE_SCORING.winBase + streakBonus,
+  };
+}
+
+/** Resolve battle milestone badges earned from a finalized battle outcome. */
+export function resolveBattleBadges(input: {
+  result: "win" | "loss" | "draw";
+  newStreak: number;
+}): string[] {
+  if (input.result !== "win") {
+    return [];
+  }
+  const earned: string[] = [BATTLE_BADGES.firstWin];
+  if (input.newStreak >= BADGE_THRESHOLDS.hotStreak3Wins) {
+    earned.push(BATTLE_BADGES.streak3);
+  }
+  if (input.newStreak >= BADGE_THRESHOLDS.hotStreak5Wins) {
+    earned.push(BATTLE_BADGES.streak5);
+  }
+  return earned;
+}
 
 /** Resolve the rank tier and title matching an all-time point balance. */
 export function resolveRankForPoints(points: number): RankTierDefinition {
